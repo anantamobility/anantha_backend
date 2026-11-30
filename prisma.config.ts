@@ -7,12 +7,17 @@ const databaseUrl = (
   globalThis as { process?: { env?: Record<string, string | undefined> } }
 ).process?.env?.DATABASE_URL;
 
+// Migrations need a session connection; runtime uses the transaction pooler.
+const directUrl = (
+  globalThis as { process?: { env?: Record<string, string | undefined> } }
+).process?.env?.DIRECT_URL;
+
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
     path: "prisma/migrations",
   },
   datasource: {
-    url: databaseUrl,
+    url: directUrl ?? databaseUrl,
   },
 });
