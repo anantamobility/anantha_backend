@@ -356,7 +356,8 @@ async function assignVehicleWithinTransaction(
       vehicleId: vehicle.id,
       registrationNumber: vehicle.registrationNumber,
       assignmentId: assignment.id,
-      startDate,
+      // Plain JSON only — Date in audit Json caused create 500s on Vercel.
+      startDate: startDate.toISOString(),
     },
     summary: `${actor.userName} assigned vehicle ${vehicle.registrationNumber} to rental ${input.rental.rentalNumber}.`,
     db: tx,
@@ -460,9 +461,11 @@ export async function createRental(
           clientId: rental.clientId,
           riderId: rental.riderId,
           hubId: rental.hubId,
-          startDate: rental.startDate,
+          // Plain JSON only — Decimal/Date in audit Json caused create 500s on Vercel.
+          startDate: rental.startDate.toISOString(),
           collectionPeriod: rental.collectionPeriod,
-          securityDepositRequired: rental.securityDepositRequired,
+          securityDepositRequired:
+            rental.securityDepositRequired?.toString() ?? null,
         },
         summary: `${actor.userName} created rental ${rental.rentalNumber}.`,
         db: tx,
