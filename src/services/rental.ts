@@ -35,7 +35,6 @@ const rentalRiderSelect = {
   id: true,
   riderCode: true,
   fullName: true,
-  phoneNumber: true,
   status: true,
   rentalType: true,
   b2cMode: true,

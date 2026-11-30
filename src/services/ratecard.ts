@@ -1,7 +1,7 @@
-import { v4 as uuidv4 } from "uuid";
 import prisma from "../database/prismaClient.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { AppError } from "../utils/errors.js";
+import { generateRateCardCode } from "../utils/idGenerator.js";
 import { logAudit, type AuditActor } from "../utils/log.js";
 import type {
   ChangeRateCardStatusInput,
@@ -32,10 +32,6 @@ export const rateCardDetailSelect = {
   ...rateCardListSelect,
 } as const;
 
-function generateRateCardCode() {
-  return `RC-${uuidv4().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
-}
-
 function termsInput(
   value: CreateRateCardInput["terms"]
 ): Prisma.InputJsonValue | typeof Prisma.DbNull | undefined {
@@ -51,7 +47,7 @@ export async function createRateCard(
   try {
     return await prisma.$transaction(async (tx) => {
       const data: Prisma.RateCardUncheckedCreateInput = {
-        code: input.code ?? generateRateCardCode(),
+        code: input.code ?? (await generateRateCardCode(tx)),
         name: input.name,
         description: input.description ?? null,
         vehicleCategory: input.vehicleCategory ?? null,
