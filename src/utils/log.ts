@@ -94,7 +94,21 @@ export const logAudit = async({
 
                 if (key === 'updatedAt' || key === 'createdAt') return;
 
-                if( JSON.stringify(oldVal) !== JSON.stringify(newVal) ){
+                // Why: stringify can throw on Decimal/odd values; never fail the business write for a diff.
+                let oldJson = "";
+                let newJson = "";
+                try {
+                  oldJson = JSON.stringify(oldVal);
+                  newJson = JSON.stringify(newVal);
+                } catch {
+                  changes[key] = {
+                    old: String(oldVal ?? null),
+                    new: String(newVal ?? null),
+                  };
+                  return;
+                }
+
+                if (oldJson !== newJson) {
                     changes[key] = {
                         old: oldVal ?? null,
                         new: newVal ?? null
@@ -107,8 +121,13 @@ export const logAudit = async({
             if (newData) changes.new = newData;
         }
 
-        const ipAddress = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '';
-        const userAgent = req.get('User-Agent') || 'Unknown';
+        // Why: on Vercel serverless req.socket is often undefined; bare .remoteAddress threw → audit 500.
+        const forwarded = req.headers["x-forwarded-for"];
+        const ipAddress =
+          (typeof forwarded === "string" ? forwarded : forwarded?.[0]) ||
+          req.socket?.remoteAddress ||
+          "";
+        const userAgent = req.get("User-Agent") || "Unknown";
         await db.auditLog.create({
             data: {
               userId,
