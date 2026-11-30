@@ -1,8 +1,25 @@
 import prisma from "../database/prismaClient.js";
 import type { Request } from "express";
-import type { Prisma } from "../generated/prisma/client.js";
+import { Prisma } from "../generated/prisma/client.js";
 import type { UserContext } from "../types/express.js";
 import { AppError } from "./errors.js";
+
+/** Why: Prisma Json rejects Decimal/Date objects; audit must store plain JSON or create fails with 500. */
+function toJsonSafe(value: unknown): unknown {
+  if (value === null || value === undefined) return value ?? null;
+  if (typeof value === "bigint") return value.toString();
+  if (value instanceof Date) return value.toISOString();
+  if (value instanceof Prisma.Decimal) return value.toString();
+  if (Array.isArray(value)) return value.map(toJsonSafe);
+  if (typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+      out[key] = toJsonSafe(nested);
+    }
+    return out;
+  }
+  return value;
+}
 
 export interface AuditActor {
   req: Request;
@@ -97,7 +114,7 @@ export const logAudit = async({
               ipAddress,
               userAgent,
               status,
-              changes: changes,
+              changes: toJsonSafe(changes) as Prisma.InputJsonValue,
               summary
             }
         });
