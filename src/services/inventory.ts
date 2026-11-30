@@ -65,7 +65,6 @@ export const inventoryMovementSelect = {
   createdAt: true,
   spare: { select: { id: true, partNumber: true, name: true, unitOfMeasure: true } },
   hub: { select: { id: true, name: true, hubCode: true } },
-  movedBy: { select: { id: true, name: true } },
 } as const;
 
 export const inventoryBalanceSelect = {

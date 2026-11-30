@@ -64,7 +64,6 @@ export const payStatementSelect = {
 export const payStatementDetailSelect = {
   ...payStatementSelect,
   rider: { select: { id: true, riderCode: true, fullName: true } },
-  paidBy: { select: { id: true, name: true } },
   lines: {
     select: payStatementLineSelect,
     orderBy: { createdAt: "asc" },

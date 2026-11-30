@@ -93,8 +93,6 @@ export const rentalDetailSelect = {
   ...rentalListSelect,
   createdById: true,
   closedById: true,
-  createdBy: { select: { id: true, name: true } },
-  closedBy: { select: { id: true, name: true } },
   assignments: {
     where: { status: "ACTIVE" },
     select: {

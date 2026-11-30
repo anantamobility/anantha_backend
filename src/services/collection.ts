@@ -38,7 +38,6 @@ export const collectionDetailSelect = {
   ...collectionSelect,
   client: { select: { id: true, clientCode: true, name: true } },
   rider: { select: { id: true, riderCode: true, fullName: true } },
-  receivedBy: { select: { id: true, name: true } },
   rentalDue: { select: rentalDueSelect },
 } as const;
 

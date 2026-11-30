@@ -25,11 +25,6 @@ export const depositSelect = {
   updatedAt: true,
 } as const;
 
-const depositLedgerUserSelect = {
-  id: true,
-  name: true,
-} as const;
-
 function deriveDepositStatus(input: {
   required: Prisma.Decimal;
   credits: Prisma.Decimal;
@@ -361,7 +356,7 @@ export async function getDepositLedger(
   const [transactions, total, totals] = await Promise.all([
     prisma.depositLedger.findMany({
       where,
-      include: { authorizedBy: { select: depositLedgerUserSelect }, collection: { select: { paymentMethod: true } } },
+      include: { collection: { select: { paymentMethod: true } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: (page - 1) * limit,
       take: limit,
