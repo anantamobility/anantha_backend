@@ -20,7 +20,8 @@ const r = Router();
 r.post(
   "/deploy-out",
   verifyToken,
-  authorize("rental", "assign"),
+  // Why: path has no rental id; rentalId is in the body and checked in the service.
+  authorize("rental", "assign", { policy: false }),
   validate(deployOutSchema),
   deploymentOut
 );
@@ -29,7 +30,8 @@ r.post(
   "/:id/deploy-in",
   verifyToken,
   validate(idParamSchema, "params"),
-  authorize("rental", "close"),
+  // Why: :id is VehicleDeployment id, not Rental — PBAC rental lookup would 404.
+  authorize("rental", "close", { policy: false }),
   validate(deployInSchema),
   deploymentIn
 );
@@ -46,7 +48,8 @@ r.get(
   "/:id",
   verifyToken,
   validate(idParamSchema, "params"),
-  authorize("rental", "read"),
+  // Why: :id is deployment id; do not PBAC-fetch as rental.
+  authorize("rental", "read", { policy: false }),
   getDeploymentById
 );
 
