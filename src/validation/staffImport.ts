@@ -9,7 +9,7 @@ import {
 /**
  * Staff import contract (create-only):
  * - Excel uses hubCode / roleName (not UUIDs).
- * - No password column — server generates temp passwords on import.
+ * - No password column — the account password defaults to the phone number.
  * - roleName must resolve to ADMIN or SUPERVISOR (RIDER rejected in service).
  * - ADMIN assignment still requires actor ADMIN (enforced in createStaff).
  * - Address is flattened into addressLine1..country then assembled in the service.

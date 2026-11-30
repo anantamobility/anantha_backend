@@ -6,7 +6,7 @@ import {
   pastDateSchema,
   searchQuerySchema,
 } from "./common.js";
-import { emailSchema, phoneSchema, strongPasswordSchema } from "./user.js";
+import { emailSchema, phoneSchema } from "./user.js";
 
 export const staffStatusSchema = z.enum(["ACTIVE", "INACTIVE", "SUSPENDED"]);
 
@@ -66,7 +66,6 @@ export const createStaffSchema = z
     ...staffBaseShape,
     phoneNumber: phoneSchema,
     email: emailSchema,
-    password: strongPasswordSchema,
     roleId: z.string().uuid("roleId must be a valid UUID").optional(),
     roleName: z.string().trim().min(1).max(50).optional(),
   })

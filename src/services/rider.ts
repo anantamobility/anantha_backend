@@ -192,7 +192,6 @@ export async function createRider(
       const user = await createUserRecord(tx, {
         phoneNumber: input.phoneNumber,
         email: input.email,
-        password: input.password,
         roleId: role.id,
       });
 

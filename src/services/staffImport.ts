@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import prisma from "../database/prismaClient.js";
 import { AppError } from "../utils/errors.js";
 import type { AuditActor } from "../utils/log.js";
@@ -6,8 +5,8 @@ import type { CreateStaffInput } from "../validation/staff.js";
 import type { StaffImportRowInput } from "../validation/staffImport.js";
 import { createStaff } from "./staff.js";
 
-/** Payload ready for createStaff after hub/role resolution (password added at import). */
-export type StaffImportReadyPayload = Omit<CreateStaffInput, "password" | "roleId"> & {
+/** Payload ready for createStaff after hub/role resolution. */
+export type StaffImportReadyPayload = Omit<CreateStaffInput, "roleId"> & {
   roleName: string;
 };
 
@@ -39,7 +38,6 @@ export type StaffImportCommitResult = {
     id?: string;
     phoneNumber?: string;
     fullName?: string;
-    temporaryPassword?: string;
     errors?: string[];
   }>;
 };
@@ -60,23 +58,6 @@ function buildAddress(row: StaffImportRowInput): CreateStaffInput["address"] {
     (value) => value !== undefined && value !== null && value !== "",
   );
   return hasAny ? address : null;
-}
-
-/**
- * Strong temp password: letter + number, length >= 12.
- * Returned once in the import response; never written to audit logs as plaintext.
- */
-export function generateTempStaffPassword(): string {
-  const alphabet =
-    "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-  const bytes = randomBytes(12);
-  let password = "";
-  for (let i = 0; i < bytes.length; i++) {
-    password += alphabet[bytes[i]! % alphabet.length];
-  }
-  if (!/[A-Za-z]/.test(password)) password = `A${password.slice(1)}`;
-  if (!/[0-9]/.test(password)) password = `${password.slice(0, -1)}7`;
-  return password;
 }
 
 /**
@@ -342,7 +323,7 @@ export async function validateStaffImportRows(
 }
 
 /**
- * Re-validate rows, generate temp passwords, create only valid staff.
+ * Re-validate rows, create only valid staff.
  * Partial success: one failed row does not stop the others.
  */
 export async function importStaff(
@@ -366,16 +347,8 @@ export async function importStaff(
       continue;
     }
 
-    const temporaryPassword = generateTempStaffPassword();
-
     try {
-      const staff = await createStaff(
-        {
-          ...row.payload,
-          password: temporaryPassword,
-        },
-        actor,
-      );
+      const staff = await createStaff(row.payload, actor);
       created += 1;
       results.push({
         rowIndex: row.rowIndex,
@@ -383,7 +356,6 @@ export async function importStaff(
         id: staff.id,
         phoneNumber: row.payload.phoneNumber,
         fullName: row.payload.fullName,
-        temporaryPassword,
       });
     } catch (err) {
       failed += 1;

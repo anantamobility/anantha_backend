@@ -43,7 +43,6 @@ export async function createStaff(input: CreateStaffInput, actor: AuditActor) {
       const user = await createUserRecord(tx, {
         phoneNumber: input.phoneNumber,
         email: input.email,
-        password: input.password,
         roleId: role.id,
       });
 

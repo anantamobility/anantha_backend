@@ -12,7 +12,7 @@ import {
 /**
  * Rider import contract (create-only):
  * - Excel uses hubCode / clientCode (not UUIDs).
- * - No password column — server generates temp passwords on import.
+ * - No password column — the account password defaults to the phone number.
  * - No status / documents / userId.
  * - Address is flattened into addressLine1..country then assembled in the service.
  */

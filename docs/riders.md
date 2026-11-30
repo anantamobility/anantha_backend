@@ -21,7 +21,7 @@ Riders are created in `ONBOARDING` status. Status changes stamp `statusChangedAt
 
 - `phoneNumber` is required and is the login identifier.
 - `email` is optional.
-- `password` is required and must pass the password strength rules.
+- No `password` field: the account password is the phone number.
 - Name, phone and email are stored once: `fullName` on the rider, phone and email on the account. `PATCH /riders/:id` no longer accepts phone, email or `userId`; change those with `PATCH /users/:id`, which requires `user:update` (ADMIN or SUPERVISOR).
 - `userId` is required and unique at the database level, so a rider row cannot exist without an account.
 

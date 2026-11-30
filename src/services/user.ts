@@ -122,13 +122,15 @@ export async function createUserRecord(
   tx: Tx,
   input: {
     phoneNumber: string;
-    password: string;
+    password?: string;
     roleId: string;
     email?: string | null;
     status?: "ONBOARDING" | "ACTIVE" | "SUSPENDED";
   }
 ) {
-  const passwordHash = await bcrypt.hash(input.password, 10);
+  // Default password is the mobile number until the user changes it.
+  const password = input.password ?? input.phoneNumber;
+  const passwordHash = await bcrypt.hash(password, 10);
   return tx.user.create({
     data: {
       email: input.email ?? null,

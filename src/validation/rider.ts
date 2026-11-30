@@ -6,7 +6,6 @@ import {
   pastDateSchema,
   searchQuerySchema,
 } from "./common.js";
-import { strongPasswordSchema } from "./user.js";
 
 export const riderStatusSchema = z.enum([
   "ONBOARDING",
@@ -136,7 +135,6 @@ export const createRiderSchema = z
     ...riderBaseShape,
     phoneNumber: phoneNumberSchema,
     email: emailSchema,
-    password: strongPasswordSchema,
   })
   .strict()
   .superRefine(validateClassification);

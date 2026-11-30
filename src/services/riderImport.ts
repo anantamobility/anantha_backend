@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import prisma from "../database/prismaClient.js";
 import { AppError } from "../utils/errors.js";
 import type { AuditActor } from "../utils/log.js";
@@ -6,8 +5,8 @@ import type { CreateRiderInput } from "../validation/rider.js";
 import type { RiderImportRowInput } from "../validation/riderImport.js";
 import { createRider } from "./rider.js";
 
-/** Payload ready for createRider after hub/client resolution (password added at import). */
-export type RiderImportReadyPayload = Omit<CreateRiderInput, "password">;
+/** Payload ready for createRider after hub/client resolution. */
+export type RiderImportReadyPayload = CreateRiderInput;
 
 export type RiderImportRowResult = {
   rowIndex: number;
@@ -36,7 +35,6 @@ export type RiderImportCommitResult = {
     ok: boolean;
     id?: string;
     phoneNumber?: string;
-    temporaryPassword?: string;
     errors?: string[];
   }>;
 };
@@ -55,24 +53,6 @@ function buildAddress(row: RiderImportRowInput): CreateRiderInput["address"] {
     (value) => value !== undefined && value !== null && value !== "",
   );
   return hasAny ? address : null;
-}
-
-/**
- * Strong temp password: letter + number, length >= 12.
- * Returned once in the import response; never written to audit logs as plaintext.
- */
-export function generateTempRiderPassword(): string {
-  const alphabet =
-    "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-  const bytes = randomBytes(12);
-  let password = "";
-  for (let i = 0; i < bytes.length; i++) {
-    password += alphabet[bytes[i]! % alphabet.length];
-  }
-  // Guarantee at least one letter and one digit for strongPasswordSchema.
-  if (!/[A-Za-z]/.test(password)) password = `A${password.slice(1)}`;
-  if (!/[0-9]/.test(password)) password = `${password.slice(0, -1)}7`;
-  return password;
 }
 
 /**
@@ -318,7 +298,7 @@ export async function validateRiderImportRows(
 }
 
 /**
- * Re-validate rows, generate temp passwords, create only valid riders.
+ * Re-validate rows, create only valid riders.
  * Partial success: one failed row does not stop the others.
  */
 export async function importRiders(
@@ -342,23 +322,14 @@ export async function importRiders(
       continue;
     }
 
-    const temporaryPassword = generateTempRiderPassword();
-
     try {
-      const rider = await createRider(
-        {
-          ...row.payload,
-          password: temporaryPassword,
-        },
-        actor,
-      );
+      const rider = await createRider(row.payload, actor);
       created += 1;
       results.push({
         rowIndex: row.rowIndex,
         ok: true,
         id: rider.id,
         phoneNumber: row.payload.phoneNumber,
-        temporaryPassword,
       });
     } catch (err) {
       failed += 1;
