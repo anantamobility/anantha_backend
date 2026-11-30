@@ -4,21 +4,27 @@ import { Prisma } from "../generated/prisma/client.js";
 import type { UserContext } from "../types/express.js";
 import { AppError } from "./errors.js";
 
-/** Why: Prisma Json rejects Decimal/Date objects; audit must store plain JSON or create fails with 500. */
-function toJsonSafe(value: unknown): unknown {
-  if (value === null || value === undefined) return value ?? null;
-  if (typeof value === "bigint") return value.toString();
-  if (value instanceof Date) return value.toISOString();
-  if (value instanceof Prisma.Decimal) return value.toString();
-  if (Array.isArray(value)) return value.map(toJsonSafe);
-  if (typeof value === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
-      out[key] = toJsonSafe(nested);
-    }
-    return out;
-  }
-  return value;
+/**
+ * Why: Prisma Json only accepts plain JSON. Decimal/Date often slip through
+ * `instanceof` checks after bundling on Vercel, so stringify via toJSON instead.
+ */
+function toJsonSafe(value: unknown): Prisma.InputJsonValue {
+  return JSON.parse(
+    JSON.stringify(value, (_key, nested) => {
+      if (typeof nested === "bigint") return nested.toString();
+      // Duck-type Prisma Decimal when instanceof fails across bundle copies.
+      if (
+        nested !== null &&
+        typeof nested === "object" &&
+        typeof (nested as { toFixed?: unknown }).toFixed === "function" &&
+        typeof (nested as { toDecimalPlaces?: unknown }).toDecimalPlaces ===
+          "function"
+      ) {
+        return String(nested);
+      }
+      return nested;
+    }),
+  ) as Prisma.InputJsonValue;
 }
 
 export interface AuditActor {
@@ -114,7 +120,7 @@ export const logAudit = async({
               ipAddress,
               userAgent,
               status,
-              changes: toJsonSafe(changes) as Prisma.InputJsonValue,
+              changes: toJsonSafe(changes),
               summary
             }
         });
