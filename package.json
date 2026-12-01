@@ -6,6 +6,8 @@
     "build": "npx prisma generate && tsc",
     "start": "node dist/server.js",
     "dev": "tsx src/server.ts",
+    "test": "vitest run",
+    "test:smoke": "vitest run --config vitest.smoke.config.ts",
     "seed": "tsx src/database/seed.ts"
   },
   "devDependencies": {
