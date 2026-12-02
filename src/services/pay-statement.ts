@@ -4,7 +4,7 @@ import prisma from "../database/prismaClient.js";
 import { AppError } from "../utils/errors.js";
 import { logAudit, type AuditActor } from "../utils/log.js";
 import {
-  deriveDueStatus,
+  buildRentalDueView,
   periodStartFor,
   toDecimal,
 } from "./rental-schedule.js";
@@ -248,10 +248,17 @@ export async function generatePayStatement(
           amountCollected: true,
           outstandingAmount: true,
           dueDate: true,
-          periodStart: true,
-          periodEnd: true,
+          billedThrough: true,
           rental: {
-            select: { rentalNumber: true },
+            select: {
+              rentalNumber: true,
+              startDate: true,
+              collectionPeriod: true,
+              dailyRate: true,
+              weeklyRate: true,
+              fortnightlyRate: true,
+              monthlyRate: true,
+            },
           },
         },
       });
@@ -272,19 +279,27 @@ export async function generatePayStatement(
         const applied = Prisma.Decimal.min(outstanding, remaining);
         if (applied.lte(0)) continue;
 
-        const nextOutstanding = outstanding.sub(applied);
         const nextCollected = toDecimal(due.amountCollected).add(applied);
+        const view = buildRentalDueView({
+          rentalStartDate: due.rental.startDate,
+          period: due.rental.collectionPeriod,
+          billedThrough: due.billedThrough,
+          rates: {
+            dailyRate: due.rental.dailyRate,
+            weeklyRate: due.rental.weeklyRate,
+            fortnightlyRate: due.rental.fortnightlyRate,
+            monthlyRate: due.rental.monthlyRate,
+          },
+          amountCollected: nextCollected,
+        });
 
         const updated = await tx.rentalDue.updateMany({
           where: { id: due.id, outstandingAmount: { gte: applied } },
           data: {
             amountCollected: { increment: applied },
             outstandingAmount: { decrement: applied },
-            status: deriveDueStatus({
-              amountCollected: nextCollected,
-              outstandingAmount: nextOutstanding,
-              dueDate: due.dueDate,
-            }),
+            status: view.status,
+            dueDate: view.dueDate,
           },
         });
 
@@ -355,8 +370,7 @@ export async function generatePayStatement(
             referenceId: due.id,
             snapshot: {
               dueId: due.id,
-              periodStart: due.periodStart.toISOString(),
-              periodEnd: due.periodEnd.toISOString(),
+              billedThrough: due.billedThrough.toISOString(),
             } as Prisma.InputJsonValue,
           },
         });

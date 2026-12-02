@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildDuePeriods,
+  buildRentalDueView,
   calculateDueAmount,
   daysInPeriod,
   deriveDueStatus,
@@ -225,6 +226,88 @@ describe("calculateDueAmount", () => {
   });
 });
 
+describe("buildRentalDueView", () => {
+  const rates = {
+    dailyRate: "200",
+    weeklyRate: "1200",
+    fortnightlyRate: "5000",
+    monthlyRate: "3000",
+  };
+
+  it("bills two full weeks then the partial days at the daily rate", () => {
+    const view = buildRentalDueView({
+      rentalStartDate: START,
+      period: "WEEKLY",
+      billedThrough: d("2026-11-17T00:00:00Z"),
+      rates,
+      amountCollected: toDecimal(0),
+    });
+
+    expect(spans(view.periods)).toEqual([
+      "2026-11-01T00:00:00.000Z..2026-11-08T00:00:00.000Z",
+      "2026-11-08T00:00:00.000Z..2026-11-15T00:00:00.000Z",
+      "2026-11-15T00:00:00.000Z..2026-11-17T00:00:00.000Z",
+    ]);
+    expect(view.amountDue.toFixed(2)).toBe("2800.00");
+    expect(view.periods.map((p) => p.amount.toFixed(2))).toEqual([
+      "1200.00",
+      "1200.00",
+      "400.00",
+    ]);
+  });
+
+  it("applies collections to the oldest period first", () => {
+    const view = buildRentalDueView({
+      rentalStartDate: START,
+      period: "WEEKLY",
+      billedThrough: d("2026-11-15T00:00:00Z"),
+      rates,
+      amountCollected: toDecimal(1500),
+      now: d("2026-11-10T00:00:00Z"),
+    });
+
+    expect(view.periods.map((p) => p.outstanding.toFixed(2))).toEqual([
+      "0.00",
+      "900.00",
+    ]);
+    expect(view.periods.map((p) => p.status)).toEqual([
+      "PAID",
+      "PARTIALLY_PAID",
+    ]);
+    expect(view.outstanding.toFixed(2)).toBe("900.00");
+    expect(view.dueDate.toISOString()).toBe("2026-11-15T00:00:00.000Z");
+  });
+
+  it("marks the due OVERDUE when the first unpaid period has ended", () => {
+    const view = buildRentalDueView({
+      rentalStartDate: START,
+      period: "WEEKLY",
+      billedThrough: d("2026-11-15T00:00:00Z"),
+      rates,
+      amountCollected: toDecimal(0),
+      now: d("2026-11-15T00:00:01Z"),
+    });
+
+    expect(view.status).toBe("OVERDUE");
+    expect(view.dueDate.toISOString()).toBe("2026-11-08T00:00:00.000Z");
+  });
+
+  it("is PAID when the collection covers every period", () => {
+    const view = buildRentalDueView({
+      rentalStartDate: START,
+      period: "WEEKLY",
+      billedThrough: d("2026-11-15T00:00:00Z"),
+      rates,
+      amountCollected: toDecimal(2400),
+      now: d("2026-12-01T00:00:00Z"),
+    });
+
+    expect(view.outstanding.toFixed(2)).toBe("0.00");
+    expect(view.status).toBe("PAID");
+    expect(view.dueDate.toISOString()).toBe("2026-11-15T00:00:00.000Z");
+  });
+});
+
 describe("deriveDueStatus", () => {
   const now = d("2026-11-20T00:00:00Z");
   const base = {
@@ -253,6 +336,16 @@ describe("deriveDueStatus", () => {
 
   it("is PENDING on the due date itself", () => {
     expect(deriveDueStatus({ ...base, dueDate: now })).toBe("PENDING");
+  });
+
+  it("is PENDING later on the due date", () => {
+    expect(
+      deriveDueStatus({
+        ...base,
+        dueDate: d("2026-11-20T00:00:00Z"),
+        now: d("2026-11-20T23:59:59Z"),
+      })
+    ).toBe("PENDING");
   });
 
   it("is PARTIALLY_PAID when something is collected and not yet due", () => {

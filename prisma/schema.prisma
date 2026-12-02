@@ -858,13 +858,16 @@ model Collection {
 }
 
 //p
+/**
+ * One due per rental. The per-period breakdown is not stored: it is rebuilt
+ * from Rental.startDate/collectionPeriod/rates and billedThrough.
+ */
 model RentalDue {
   id                String          @id @default(uuid(7))
-  rentalId          String
+  rentalId          String          @unique
   rental            Rental          @relation(fields: [rentalId], references: [id], onDelete: Restrict)
-  periodStart       DateTime        @db.Timestamptz(3)
-  periodEnd         DateTime        @db.Timestamptz(3)
-  dueDate           DateTime        @db.Timestamptz(3)
+  billedThrough     DateTime        @db.Timestamptz(3) // last billed periodEnd; partial on close
+  dueDate           DateTime        @db.Timestamptz(3) // end of the first period with outstanding
   amountDue         Decimal         @db.Decimal(14, 2)
   amountCollected   Decimal         @default(0) @db.Decimal(14, 2)
   outstandingAmount Decimal         @db.Decimal(14, 2) //amount to be collected
@@ -875,8 +878,6 @@ model RentalDue {
 
   collections Collection[]
 
-  @@unique([rentalId, periodStart, periodEnd])
-  @@index([rentalId, status, dueDate])
   @@index([status, dueDate])
   @@map("rental_dues")
 }

@@ -10,7 +10,6 @@ import type {
 } from "../../validation/rental.js";
 import type {
   GenerateDuesInput,
-  ListRentalDuesQuery,
 } from "../../validation/collection.js";
 
 export const createRental = async (req: Request, res: Response, next: NextFunction) => {
@@ -61,9 +60,8 @@ export const getRentalDues = async (
   next: NextFunction
 ) => {
   try {
-    const result = await rentalDueService.listRentalDues(
-      req.params.id as string,
-      req.query as unknown as ListRentalDuesQuery
+    const result = await rentalDueService.getRentalDue(
+      req.params.id as string
     );
     return success(res, result);
   } catch (err) {

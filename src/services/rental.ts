@@ -579,13 +579,7 @@ export async function closeRental(
         throw new AppError("Return the vehicle before closing the rental", 409);
       }
 
-      const endDate = input.endDate ?? new Date();
-      if (endDate.getTime() < rental.startDate.getTime()) {
-        throw new AppError(
-          "endDate cannot be before the rental start date",
-          400
-        );
-      }
+      const endDate = new Date();
 
       await generateRentalDues(tx, {
         rentalId: rental.id,

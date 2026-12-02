@@ -10,7 +10,6 @@ import {
 } from "../validation/rental.js";
 import {
   generateDuesSchema,
-  listRentalDuesQuerySchema,
 } from "../validation/collection.js";
 import {
   closeRental,
@@ -41,7 +40,7 @@ r.get(
 // Commented for route review + frontend integration.
 
 
-r.get("/:id/dues",verifyToken,validate(idParamSchema, "params"),authorize("rentalDue", "read", { policy: false }),validate(listRentalDuesQuerySchema, "query"),getRentalDues);
+r.get("/:id/due",verifyToken,validate(idParamSchema, "params"),authorize("rentalDue", "read", { policy: false }),getRentalDues);
 
 // needs a deep review
 r.post(

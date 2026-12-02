@@ -2,7 +2,7 @@ import { Prisma } from "../generated/prisma/client.js";
 import prisma from "../database/prismaClient.js";
 import { AppError } from "../utils/errors.js";
 import { logAudit, type AuditActor } from "../utils/log.js";
-import { deriveDueStatus, toDecimal } from "./rental-schedule.js";
+import { toDecimal, buildRentalDueView } from "./rental-schedule.js";
 import { recordLedgerEntry } from "./ledger.js";
 import { rentalDueSelect } from "./rental-dues.js";
 import type {
@@ -30,7 +30,7 @@ export const collectionSelect = {
   createdAt: true,
   updatedAt: true,
   rentalDue: {
-    select: { id: true, rentalId: true, periodStart: true, periodEnd: true },
+    select: { id: true, rentalId: true, billedThrough: true, dueDate: true },
   },
 } as const;
 
@@ -50,6 +50,7 @@ async function assertCollectibleDue(tx: Tx, rentalDueId: string) {
       amountDue: true,
       amountCollected: true,
       outstandingAmount: true,
+      billedThrough: true,
       dueDate: true,
       rental: {
         select: {
@@ -59,6 +60,12 @@ async function assertCollectibleDue(tx: Tx, rentalDueId: string) {
           clientId: true,
           riderId: true,
           status: true,
+          startDate: true,
+          collectionPeriod: true,
+          dailyRate: true,
+          weeklyRate: true,
+          fortnightlyRate: true,
+          monthlyRate: true,
         },
       },
     },
@@ -88,7 +95,15 @@ async function applyCollectionToDue(
     id: string;
     amountCollected: Prisma.Decimal;
     outstandingAmount: Prisma.Decimal;
-    dueDate: Date;
+    billedThrough: Date;
+    rental: {
+      startDate: Date;
+      collectionPeriod: "WEEKLY" | "FORTNIGHTLY" | "MONTHLY";
+      dailyRate: Prisma.Decimal | null;
+      weeklyRate: Prisma.Decimal | null;
+      fortnightlyRate: Prisma.Decimal | null;
+      monthlyRate: Prisma.Decimal | null;
+    };
   },
   amount: Prisma.Decimal
 ) {
@@ -100,19 +115,27 @@ async function applyCollectionToDue(
     );
   }
 
-  const nextOutstanding = outstanding.sub(amount);
   const nextCollected = toDecimal(due.amountCollected).add(amount);
+  const view = buildRentalDueView({
+    rentalStartDate: due.rental.startDate,
+    period: due.rental.collectionPeriod,
+    billedThrough: due.billedThrough,
+    rates: {
+      dailyRate: due.rental.dailyRate,
+      weeklyRate: due.rental.weeklyRate,
+      fortnightlyRate: due.rental.fortnightlyRate,
+      monthlyRate: due.rental.monthlyRate,
+    },
+    amountCollected: nextCollected,
+  });
 
   const updated = await tx.rentalDue.updateMany({
     where: { id: due.id, outstandingAmount: { gte: amount } },
     data: {
       amountCollected: { increment: amount },
       outstandingAmount: { decrement: amount },
-      status: deriveDueStatus({
-        amountCollected: nextCollected,
-        outstandingAmount: nextOutstanding,
-        dueDate: due.dueDate,
-      }),
+      status: view.status,
+      dueDate: view.dueDate,
     },
   });
 
@@ -123,7 +146,7 @@ async function applyCollectionToDue(
     );
   }
 
-  return { outstandingBefore: outstanding, outstandingAfter: nextOutstanding };
+  return { outstandingBefore: outstanding, outstandingAfter: view.outstanding };
 }
 
 export async function createCollection(

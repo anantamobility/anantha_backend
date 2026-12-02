@@ -20,7 +20,7 @@ export const listClientDuesQuerySchema = paginationQuerySchema.extend({
   status: rentalDueStatusSchema.optional(),
   rentalId: z.string().uuid("rentalId must be a valid UUID").optional(),
   sortBy: z
-    .enum(["dueDate", "periodStart", "periodEnd", "status", "createdAt"])
+    .enum(["dueDate", "billedThrough", "status", "createdAt"])
     .default("dueDate"),
   sortOrder: z.enum(["asc", "desc"]).default("asc"),
 });

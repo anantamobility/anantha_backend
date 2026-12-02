@@ -65,14 +65,6 @@ export const listCollectionsQuerySchema = paginationQuerySchema
     sortOrder: z.enum(["asc", "desc"]).default("desc"),
   });
 
-export const listRentalDuesQuerySchema = paginationQuerySchema.extend({
-  status: rentalDueStatusSchema.optional(),
-  sortBy: z
-    .enum(["dueDate", "periodStart", "periodEnd", "status", "createdAt"])
-    .default("dueDate"),
-  sortOrder: z.enum(["asc", "desc"]).default("asc"),
-});
-
 export const generateDuesSchema = z
   .object({
     throughDate: istDateSchema
@@ -86,5 +78,4 @@ export const generateDuesSchema = z
 
 export type CreateCollectionInput = z.infer<typeof createCollectionSchema>;
 export type ListCollectionsQuery = z.infer<typeof listCollectionsQuerySchema>;
-export type ListRentalDuesQuery = z.infer<typeof listRentalDuesQuerySchema>;
 export type GenerateDuesInput = z.infer<typeof generateDuesSchema>;

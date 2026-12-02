@@ -2,7 +2,7 @@ import { Prisma } from "../generated/prisma/client.js";
 import prisma from "../database/prismaClient.js";
 import { AppError } from "../utils/errors.js";
 import { logAudit, type AuditActor } from "../utils/log.js";
-import { toDecimal } from "./rental-schedule.js";
+import { deriveDueStatus, toDecimal } from "./rental-schedule.js";
 import { generateRentalDues, rentalDueSelect } from "./rental-dues.js";
 import { collectionSelect } from "./collection.js";
 import type {
@@ -88,7 +88,6 @@ export async function buildClientFinancialSummary(
           amountDue: true,
           amountCollected: true,
           outstandingAmount: true,
-          status: true,
           dueDate: true,
         },
       })
@@ -102,7 +101,7 @@ export async function buildClientFinancialSummary(
     },
   });
 
-  const now = Date.now();
+  const now = new Date();
 
   const perRental = new Map<
     string,
@@ -136,10 +135,14 @@ export async function buildClientFinancialSummary(
     if (!bucket) continue;
 
     const outstanding = toDecimal(due.outstandingAmount);
-    const isOpen = due.status !== "PAID" && outstanding.gt(0);
-    const isOverdue =
-      isOpen &&
-      (due.status === "OVERDUE" || due.dueDate.getTime() < now);
+    const status = deriveDueStatus({
+      amountCollected: toDecimal(due.amountCollected),
+      outstandingAmount: outstanding,
+      dueDate: due.dueDate,
+      now,
+    });
+    const isOpen = status !== "PAID" && outstanding.gt(0);
+    const isOverdue = isOpen && status === "OVERDUE";
 
     bucket.totalCharges = bucket.totalCharges.add(toDecimal(due.amountDue));
     bucket.totalCollectedOnDues = bucket.totalCollectedOnDues.add(

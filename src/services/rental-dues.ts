@@ -4,14 +4,13 @@ import { AppError } from "../utils/errors.js";
 import { logAudit, type AuditActor } from "../utils/log.js";
 import {
   buildDuePeriods,
+  buildRentalDueView,
   calculateDueAmount,
-  deriveDueStatus,
   toDecimal,
 } from "./rental-schedule.js";
 import { recordLedgerEntry } from "./ledger.js";
 import type {
   GenerateDuesInput,
-  ListRentalDuesQuery,
 } from "../validation/collection.js";
 
 type Tx = Prisma.TransactionClient;
@@ -22,13 +21,22 @@ const TERMINAL_RENTAL_STATUSES = [
   "CANCELLED",
 ] as const;
 
-const OPEN_DUE_STATUSES = ["PENDING", "PARTIALLY_PAID", "OVERDUE"] as const;
+const rentalDueRentalSelect = {
+  id: true,
+  rentalNumber: true,
+  status: true,
+  startDate: true,
+  collectionPeriod: true,
+  dailyRate: true,
+  weeklyRate: true,
+  fortnightlyRate: true,
+  monthlyRate: true,
+} as const;
 
 export const rentalDueSelect = {
   id: true,
   rentalId: true,
-  periodStart: true,
-  periodEnd: true,
+  billedThrough: true,
   dueDate: true,
   amountDue: true,
   amountCollected: true,
@@ -38,6 +46,20 @@ export const rentalDueSelect = {
   createdAt: true,
   updatedAt: true,
 } as const;
+
+function ratesOf(rental: {
+  dailyRate: Prisma.Decimal | null;
+  weeklyRate: Prisma.Decimal | null;
+  fortnightlyRate: Prisma.Decimal | null;
+  monthlyRate: Prisma.Decimal | null;
+}) {
+  return {
+    dailyRate: rental.dailyRate,
+    weeklyRate: rental.weeklyRate,
+    fortnightlyRate: rental.fortnightlyRate,
+    monthlyRate: rental.monthlyRate,
+  };
+}
 
 export async function generateRentalDues(
   tx: Tx,
@@ -50,18 +72,7 @@ export async function generateRentalDues(
 ) {
   const rental = await tx.rental.findUnique({
     where: { id: input.rentalId },
-    select: {
-      id: true,
-      rentalNumber: true,
-      status: true,
-      startDate: true,
-      endDate: true,
-      collectionPeriod: true,
-      dailyRate: true,
-      weeklyRate: true,
-      fortnightlyRate: true,
-      monthlyRate: true,
-    },
+    select: rentalDueRentalSelect,
   });
 
   if (!rental) {
@@ -86,6 +97,17 @@ export async function generateRentalDues(
     );
   }
 
+  // Serialize generation per rental so two calls cannot bill the same period twice.
+  await tx.$queryRaw`SELECT id FROM rentals WHERE id = ${rental.id} FOR UPDATE`;
+
+  const existing = await tx.rentalDue.findUnique({
+    where: { rentalId: rental.id },
+    select: {
+      billedThrough: true,
+      amountCollected: true,
+    },
+  });
+
   const periods = buildDuePeriods({
     startDate: rental.startDate,
     period: rental.collectionPeriod,
@@ -93,94 +115,85 @@ export async function generateRentalDues(
     includePartial: input.includePartial,
   });
 
-  const existing = await tx.rentalDue.findMany({
-    where: {
+  const billable = existing
+    ? periods.filter(
+        (period) => period.periodEnd.getTime() > existing.billedThrough.getTime()
+      )
+    : periods;
+
+  const lastPeriodEnd = periods.length
+    ? periods[periods.length - 1].periodEnd.getTime()
+    : 0;
+  const cutoffMs = Math.max(existing?.billedThrough.getTime() ?? 0, lastPeriodEnd);
+
+  if (!cutoffMs) {
+    return {
       rentalId: rental.id,
-      OR: periods.map((period) => ({
-        periodStart: period.periodStart,
-        periodEnd: period.periodEnd,
-      })),
-    },
-    select: { periodStart: true, periodEnd: true },
+      rentalNumber: rental.rentalNumber,
+      collectionPeriod: rental.collectionPeriod,
+      throughDate: input.throughDate,
+      periodsProcessed: 0,
+      generated: 0,
+      rentalDue: null,
+      periods: [],
+    };
+  }
+
+  const amountCollected = existing?.amountCollected ?? new Prisma.Decimal(0);
+  const view = buildRentalDueView({
+    rentalStartDate: rental.startDate,
+    period: rental.collectionPeriod,
+    billedThrough: new Date(cutoffMs),
+    rates: ratesOf(rental),
+    amountCollected,
   });
 
-  const existingKeys = new Set(
-    existing.map(
-      (row) => `${row.periodStart.toISOString()}|${row.periodEnd.toISOString()}`
-    )
-  );
+  const due = await tx.rentalDue.upsert({
+    where: { rentalId: rental.id },
+    create: {
+      rentalId: rental.id,
+      billedThrough: new Date(cutoffMs),
+      dueDate: view.dueDate,
+      amountDue: view.amountDue,
+      amountCollected,
+      outstandingAmount: view.outstanding,
+      status: view.status,
+    },
+    update: {
+      billedThrough: new Date(cutoffMs),
+      dueDate: view.dueDate,
+      amountDue: view.amountDue,
+      outstandingAmount: view.outstanding,
+      status: view.status,
+    },
+    select: rentalDueSelect,
+  });
 
-  const now = new Date();
-  let generated = 0;
-
-  for (const period of periods) {
-    const key = `${period.periodStart.toISOString()}|${period.periodEnd.toISOString()}`;
-    const amountDue = calculateDueAmount({
+  for (const period of billable) {
+    const amount = calculateDueAmount({
       period: rental.collectionPeriod,
       periodStart: period.periodStart,
       periodEnd: period.periodEnd,
-      rates: {
-        dailyRate: rental.dailyRate,
-        weeklyRate: rental.weeklyRate,
-        fortnightlyRate: rental.fortnightlyRate,
-        monthlyRate: rental.monthlyRate,
-      },
+      rates: ratesOf(rental),
     });
 
-    const due = await tx.rentalDue.upsert({
-      where: {
-        rentalId_periodStart_periodEnd: {
-          rentalId: rental.id,
-          periodStart: period.periodStart,
-          periodEnd: period.periodEnd,
-        },
-      },
-      create: {
+    await recordLedgerEntry(
+      tx,
+      {
         rentalId: rental.id,
-        periodStart: period.periodStart,
-        periodEnd: period.periodEnd,
-        dueDate: period.periodEnd,
-        amountDue,
-        amountCollected: new Prisma.Decimal(0),
-        outstandingAmount: amountDue,
-        status: deriveDueStatus({
-          amountCollected: new Prisma.Decimal(0),
-          outstandingAmount: amountDue,
-          dueDate: period.periodEnd,
-          now,
-        }),
+        entryType: "RENT_CHARGED",
+        direction: "DEBIT",
+        amount,
+        occurredAt: period.periodStart,
+        description: `Rent charged for ${period.periodStart
+          .toISOString()
+          .slice(0, 10)} to ${period.periodEnd.toISOString().slice(0, 10)}`,
+        sourceType: "RentalDue",
+        sourceId: due.id,
       },
-      update: {},
-      select: { id: true },
-    });
-
-    if (!existingKeys.has(key)) {
-      generated += 1;
-
-      await recordLedgerEntry(
-        tx,
-        {
-          rentalId: rental.id,
-          entryType: "RENT_CHARGED",
-          direction: "DEBIT",
-          amount: amountDue,
-          occurredAt: period.periodStart,
-          description: `Rent charged for ${period.periodStart
-            .toISOString()
-            .slice(0, 10)} to ${period.periodEnd.toISOString().slice(0, 10)}`,
-          sourceType: "RentalDue",
-          sourceId: due.id,
-        },
-        input.actor?.userId ?? null
-      );
-    }
+      input.actor?.userId ?? null
+    );
   }
-
-  const dues = await tx.rentalDue.findMany({
-    where: { rentalId: rental.id },
-    select: rentalDueSelect,
-    orderBy: [{ dueDate: "asc" }, { id: "asc" }],
-  });
 
   if (input.actor) {
     await logAudit({
@@ -192,9 +205,9 @@ export async function generateRentalDues(
         rentalNumber: rental.rentalNumber,
         throughDate: input.throughDate,
         periodsProcessed: periods.length,
-        generated,
+        generated: billable.length,
       },
-      summary: `${input.actor.userName} generated ${generated} collection due(s) for rental ${rental.rentalNumber}.`,
+      summary: `${input.actor.userName} generated ${billable.length} collection due(s) for rental ${rental.rentalNumber}.`,
       db: tx,
       throwOnError: true,
     });
@@ -206,55 +219,41 @@ export async function generateRentalDues(
     collectionPeriod: rental.collectionPeriod,
     throughDate: input.throughDate,
     periodsProcessed: periods.length,
-    generated,
-    dues,
+    generated: billable.length,
+    rentalDue: due,
+    periods: view.periods,
   };
 }
 
-async function assertRentalExists(rentalId: string) {
+export async function getRentalDue(rentalId: string) {
   const rental = await prisma.rental.findUnique({
     where: { id: rentalId },
-    select: { id: true, rentalNumber: true, status: true },
+    select: rentalDueRentalSelect,
   });
   if (!rental) {
     throw new AppError("Rental not found", 404);
   }
-  return rental;
-}
 
-export async function listRentalDues(
-  rentalId: string,
-  query: ListRentalDuesQuery
-) {
-  await assertRentalExists(rentalId);
-  const { page, limit } = query;
+  const due = await prisma.rentalDue.findUnique({
+    where: { rentalId },
+    select: rentalDueSelect,
+  });
 
-  const where: Prisma.RentalDueWhereInput = { rentalId };
-  if (query.status) where.status = query.status;
+  if (!due) {
+    return { rentalDue: null, periods: [] };
+  }
 
-  const orderBy: Prisma.RentalDueOrderByWithRelationInput = {
-    [query.sortBy]: query.sortOrder,
-  };
-
-  const [dues, total] = await Promise.all([
-    prisma.rentalDue.findMany({
-      where,
-      select: rentalDueSelect,
-      orderBy,
-      skip: (page - 1) * limit,
-      take: limit,
-    }),
-    prisma.rentalDue.count({ where }),
-  ]);
+  const view = buildRentalDueView({
+    rentalStartDate: rental.startDate,
+    period: rental.collectionPeriod,
+    billedThrough: due.billedThrough,
+    rates: ratesOf(rental),
+    amountCollected: toDecimal(due.amountCollected),
+  });
 
   return {
-    dues,
-    pagination: {
-      page,
-      limit,
-      total,
-      totalPages: Math.ceil(total / limit),
-    },
+    rentalDue: { ...due, status: view.status, dueDate: view.dueDate },
+    periods: view.periods,
   };
 }
 
@@ -324,4 +323,3 @@ export async function getRentalFinancialSummary(tx: Tx, rentalId: string) {
     openDueCount: dues.filter((due) => due.status !== "PAID").length,
   };
 }
-

@@ -105,9 +105,15 @@ afterAll(async () => {
 
       const deployments = await tx.vehicleDeployment.findMany({
         where: { rentalId },
-        select: { vehicleId: true },
+        select: { id: true, vehicleId: true },
       });
       await tx.vehicleDeployment.deleteMany({ where: { rentalId } });
+      await tx.auditLog.deleteMany({
+        where: {
+          resource: "VehicleDeployment",
+          resourceId: { in: deployments.map((d) => d.id) },
+        },
+      });
       for (const id of new Set(deployments.map((d) => d.vehicleId))) {
         const stillDeployed = await tx.vehicleDeployment.count({
           where: { vehicleId: id, status: "ACTIVE" },
@@ -152,7 +158,7 @@ describe("rental dues + collections", () => {
     expect(rentalId).toBeTruthy();
   });
 
-  it("generates exactly 4 completed weekly dues at the weekly rate", async () => {
+  it("generates one due holding four weekly periods", async () => {
     const res = await request(app)
       .post(`/rentals/${rentalId}/dues/generate`)
       .set("authorization", `Bearer ${token}`)
@@ -160,15 +166,16 @@ describe("rental dues + collections", () => {
 
     expect(res.status, res.text).toBe(201);
     expect(res.body.data.generated).toBe(4);
-    expect(res.body.data.dues).toHaveLength(4);
+    expect(res.body.data.periods).toHaveLength(4);
+    expect(money(res.body.data.rentalDue.amountDue)).toBe("4800.00");
+    expect(money(res.body.data.rentalDue.outstandingAmount)).toBe("4800.00");
 
-    for (const due of res.body.data.dues) {
-      expect(money(due.amountDue)).toBe("1200.00");
-      expect(money(due.outstandingAmount)).toBe("1200.00");
-      expect(due.dueDate).toBe(due.periodEnd);
+    for (const period of res.body.data.periods) {
+      expect(money(period.amount)).toBe("1200.00");
+      expect(money(period.outstanding)).toBe("1200.00");
     }
 
-    dueId = res.body.data.dues[0].id;
+    dueId = res.body.data.rentalDue.id;
   });
 
   it("regenerating is idempotent", async () => {
@@ -179,7 +186,8 @@ describe("rental dues + collections", () => {
 
     expect(res.status, res.text).toBe(201);
     expect(res.body.data.generated).toBe(0);
-    expect(res.body.data.dues).toHaveLength(4);
+    expect(res.body.data.periods).toHaveLength(4);
+    expect(money(res.body.data.rentalDue.amountDue)).toBe("4800.00");
   });
 
   it("rejects a future throughDate", async () => {
@@ -191,27 +199,29 @@ describe("rental dues + collections", () => {
     expect(res.status, res.text).toBe(400);
   });
 
-  it("lists the 4 dues", async () => {
+  it("returns the single due with its periods", async () => {
     const res = await request(app)
       .get(`/rentals/${rentalId}/dues`)
       .set("authorization", `Bearer ${token}`);
 
     expect(res.status, res.text).toBe(200);
-    expect(res.body.data.pagination.total).toBe(4);
+    expect(res.body.data.rentalDue.id).toBe(dueId);
+    expect(money(res.body.data.rentalDue.amountDue)).toBe("4800.00");
+    expect(res.body.data.periods).toHaveLength(4);
   });
 
-  it("records a partial collection on an overdue due", async () => {
+  it("records a partial collection on the rental due", async () => {
     const res = await request(app)
       .post("/collections")
       .set("authorization", `Bearer ${token}`)
       .send({ rentalDueId: dueId, amount: "500", paymentMethod: "CASH" });
 
     expect(res.status, res.text).toBe(201);
-    expect(money(res.body.data.outstandingBefore)).toBe("1200.00");
-    expect(money(res.body.data.outstandingAfter)).toBe("700.00");
+    expect(money(res.body.data.outstandingBefore)).toBe("4800.00");
+    expect(money(res.body.data.outstandingAfter)).toBe("4300.00");
     expect(res.body.data.collection.purpose).toBe("RENT");
     expect(res.body.data.collection.payerType).toBe("RIDER");
-    // Past dueDate wins over partial payment in deriveDueStatus.
+    // The first unpaid period ended weeks ago, so the due reads OVERDUE.
     expect(res.body.data.collection.rentalDue.status).toBe("OVERDUE");
   });
 
@@ -219,7 +229,7 @@ describe("rental dues + collections", () => {
     const res = await request(app)
       .post("/collections")
       .set("authorization", `Bearer ${token}`)
-      .send({ rentalDueId: dueId, amount: "800", paymentMethod: "CASH" });
+      .send({ rentalDueId: dueId, amount: "4301", paymentMethod: "CASH" });
 
     expect(res.status, res.text).toBe(409);
   });
@@ -228,7 +238,7 @@ describe("rental dues + collections", () => {
     const res = await request(app)
       .post("/collections")
       .set("authorization", `Bearer ${token}`)
-      .send({ rentalDueId: dueId, amount: "700", paymentMethod: "UPI" });
+      .send({ rentalDueId: dueId, amount: "4300", paymentMethod: "UPI" });
 
     expect(res.status, res.text).toBe(201);
     expect(money(res.body.data.outstandingAfter)).toBe("0.00");
@@ -244,7 +254,62 @@ describe("rental dues + collections", () => {
     expect(res.body.data.pagination.total).toBe(2);
   });
 
-  it("writes one ledger row per event", async () => {
+  it("rejects a caller-supplied close date", async () => {
+    const res = await request(app)
+      .patch(`/rentals/${rentalId}/close`)
+      .set("authorization", `Bearer ${token}`)
+      .send({ endDate: dateOnly(-1) });
+
+    expect(res.status, res.text).toBe(400);
+  });
+
+  it("closes at the current moment and bills the partial days", async () => {
+    const deployment = await prisma.vehicleDeployment.findFirst({
+      where: { rentalId, status: "ACTIVE" },
+      select: { id: true },
+    });
+    expect(deployment, "rental has no active deployment").toBeTruthy();
+
+    const returned = await request(app)
+      .post(`/deployments/${deployment!.id}/deploy-in`)
+      .set("authorization", `Bearer ${token}`)
+      .send({ inHubId: hubId });
+    expect(returned.status, returned.text).toBe(200);
+
+    const res = await request(app)
+      .patch(`/rentals/${rentalId}/close`)
+      .set("authorization", `Bearer ${token}`)
+      .send({});
+
+    expect(res.status, res.text).toBe(200);
+
+    const rental = await prisma.rental.findUnique({
+      where: { id: rentalId },
+      select: { startDate: true },
+    });
+    const due = await prisma.rentalDue.findUnique({
+      where: { rentalId },
+      select: { billedThrough: true, amountDue: true, status: true },
+    });
+    expect(rental && due).toBeTruthy();
+
+    const partialDays = Math.ceil(
+      (due!.billedThrough.getTime() -
+        (rental!.startDate.getTime() + 28 * 86_400_000)) /
+        86_400_000
+    );
+    expect(partialDays).toBeGreaterThan(0);
+
+    const expectedTotal = (4800 + 200 * partialDays).toFixed(2);
+    expect(money(due!.amountDue)).toBe(expectedTotal);
+    expect(money(res.body.data.rental.finalOutstandingAmount)).toBe(
+      (200 * partialDays).toFixed(2)
+    );
+    // Earlier weeks are settled; the close bill is the only open amount.
+    expect(due!.status).toBe("PARTIALLY_PAID");
+  });
+
+  it("writes one ledger row per billed period and collection", async () => {
     const rentCharged = await prisma.ledgerEntry.count({
       where: { rentalId, entryType: "RENT_CHARGED" },
     });
@@ -252,7 +317,8 @@ describe("rental dues + collections", () => {
       where: { rentalId, entryType: "COLLECTION_RECEIVED" },
     });
 
-    expect(rentCharged).toBe(4);
+    // 4 weekly periods plus the partial billed at close.
+    expect(rentCharged).toBe(5);
     expect(collections).toBe(2);
   });
 });

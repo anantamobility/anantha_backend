@@ -41,6 +41,93 @@ export function periodStartFor(
 
 export type DuePeriod = { periodStart: Date; periodEnd: Date };
 
+export type DuePeriodView = DuePeriod & {
+  amount: Prisma.Decimal;
+  paid: Prisma.Decimal;
+  outstanding: Prisma.Decimal;
+  status: "PENDING" | "PARTIALLY_PAID" | "PAID" | "OVERDUE";
+};
+
+/**
+ * Rebuilds the whole due from stored totals: per-period amounts at the rental's
+ * own rates, then collections applied oldest period first.
+ *
+ * `billedThrough` is the cutoff of the last generate/close. A close that stops
+ * mid-period leaves a partial period, so callers always allow the partial.
+ */
+export function buildRentalDueView(input: {
+  rentalStartDate: Date;
+  period: CollectionPeriod;
+  billedThrough: Date;
+  rates: RentalRateFields;
+  amountCollected: Prisma.Decimal;
+  now?: Date;
+}): {
+  periods: DuePeriodView[];
+  amountDue: Prisma.Decimal;
+  outstanding: Prisma.Decimal;
+  status: "PENDING" | "PARTIALLY_PAID" | "PAID" | "OVERDUE";
+  dueDate: Date;
+} {
+  const periods = buildDuePeriods({
+    startDate: input.rentalStartDate,
+    period: input.period,
+    throughDate: input.billedThrough,
+    includePartial: true,
+  });
+
+  let remaining = input.amountCollected;
+  let amountDue = new Prisma.Decimal(0);
+  let outstanding = new Prisma.Decimal(0);
+  let dueDate = input.billedThrough;
+  let dueDateSet = false;
+
+  const views = periods.map((period) => {
+    const amount = calculateDueAmount({
+      period: input.period,
+      periodStart: period.periodStart,
+      periodEnd: period.periodEnd,
+      rates: input.rates,
+    });
+    const paid = Prisma.Decimal.min(amount, remaining);
+    remaining = remaining.sub(paid);
+    const periodOutstanding = amount.sub(paid);
+
+    amountDue = amountDue.add(amount);
+    outstanding = outstanding.add(periodOutstanding);
+    if (!dueDateSet && periodOutstanding.gt(0)) {
+      dueDate = period.periodEnd;
+      dueDateSet = true;
+    }
+
+    return {
+      ...period,
+      amount,
+      paid,
+      outstanding: periodOutstanding,
+      status: deriveDueStatus({
+        amountCollected: paid,
+        outstandingAmount: periodOutstanding,
+        dueDate: period.periodEnd,
+        now: input.now,
+      }),
+    };
+  });
+
+  return {
+    periods: views,
+    amountDue,
+    outstanding,
+    status: deriveDueStatus({
+      amountCollected: input.amountCollected,
+      outstandingAmount: outstanding,
+      dueDate,
+      now: input.now,
+    }),
+    dueDate,
+  };
+}
+
 /**
  * Builds deterministic, non-overlapping billing periods.
  *
@@ -56,7 +143,7 @@ export function buildDuePeriods(input: {
   includePartial?: boolean;
 }): DuePeriod[] {
   const { startDate, period, throughDate } = input;
-  const maxPeriods = input.maxPeriods ?? 100;
+  const maxPeriods = input.maxPeriods ?? 1000;
   const periods: DuePeriod[] = [];
 
   for (let index = 0; index < maxPeriods; index += 1) {
@@ -146,6 +233,11 @@ export function calculateDueAmount(input: {
     .toDecimalPlaces(2);
 }
 
+// Overdue is a calendar-day rule so a bill dated today is not overdue today.
+function utcDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
 export function deriveDueStatus(input: {
   amountCollected: Prisma.Decimal;
   outstandingAmount: Prisma.Decimal;
@@ -154,7 +246,7 @@ export function deriveDueStatus(input: {
 }): "PENDING" | "PARTIALLY_PAID" | "PAID" | "OVERDUE" {
   const now = input.now ?? new Date();
   if (input.outstandingAmount.lte(0)) return "PAID";
-  if (input.dueDate.getTime() < now.getTime()) return "OVERDUE";
+  if (utcDay(input.dueDate) < utcDay(now)) return "OVERDUE";
   if (input.amountCollected.gt(0)) return "PARTIALLY_PAID";
   return "PENDING";
 }
