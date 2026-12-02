@@ -50,6 +50,7 @@ async function assertCollectibleDue(tx: Tx, rentalDueId: string) {
       amountDue: true,
       amountCollected: true,
       outstandingAmount: true,
+      waivers: true,
       billedThrough: true,
       dueDate: true,
       rental: {
@@ -96,6 +97,7 @@ async function applyCollectionToDue(
     amountCollected: Prisma.Decimal;
     outstandingAmount: Prisma.Decimal;
     billedThrough: Date;
+    waivers: Prisma.JsonValue;
     rental: {
       startDate: Date;
       collectionPeriod: "WEEKLY" | "FORTNIGHTLY" | "MONTHLY";
@@ -127,6 +129,7 @@ async function applyCollectionToDue(
       monthlyRate: due.rental.monthlyRate,
     },
     amountCollected: nextCollected,
+    waivers: due.waivers,
   });
 
   const updated = await tx.rentalDue.updateMany({

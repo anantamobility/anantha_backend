@@ -8,9 +8,7 @@ import type {
   CreateRentalInput,
   ListRentalsQuery,
 } from "../../validation/rental.js";
-import type {
-  GenerateDuesInput,
-} from "../../validation/collection.js";
+import type { RentalDueWaiverInput } from "../../validation/collection.js";
 
 export const createRental = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -77,10 +75,26 @@ export const generateRentalDues = async (
   try {
     const result = await rentalDueService.generateDues(
       req.params.id as string,
-      req.body as GenerateDuesInput,
       getAuditActor(req)
     );
     return success(res, result, 201);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const setRentalDueWaiver = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const result = await rentalDueService.setRentalDueWaiver(
+      req.params.id as string,
+      req.body as RentalDueWaiverInput,
+      getAuditActor(req)
+    );
+    return success(res, result);
   } catch (err) {
     next(err);
   }

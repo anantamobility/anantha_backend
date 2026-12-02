@@ -10,6 +10,7 @@ import {
 } from "../validation/rental.js";
 import {
   generateDuesSchema,
+  rentalDueWaiverSchema,
 } from "../validation/collection.js";
 import {
   closeRental,
@@ -18,6 +19,7 @@ import {
   getRentalById,
   getRentalDues,
   getRentals,
+  setRentalDueWaiver,
 } from "../controllers/rental/rental.js";
 
 const r = Router();
@@ -29,18 +31,12 @@ r.post(
   validate(createRentalSchema),
   createRental
 );
-r.get(
-  "/",
-  verifyToken,
-  authorize("rental", "read", { policy: false }),
-  validate(listRentalsQuerySchema, "query"),
-  getRentals
-);
 
-// Commented for route review + frontend integration.
+r.get("/",verifyToken,authorize("rental", "read", { policy: false }),validate(listRentalsQuerySchema, "query"), getRentals);
 
 
-r.get("/:id/due",verifyToken,validate(idParamSchema, "params"),authorize("rentalDue", "read", { policy: false }),getRentalDues);
+
+r.get("/:id/dues",verifyToken,validate(idParamSchema, "params"),authorize("rentalDue", "read", { policy: false }),getRentalDues);
 
 // needs a deep review
 r.post(
@@ -50,6 +46,15 @@ r.post(
   authorize("rentalDue", "generate", { policy: false }),
   validate(generateDuesSchema),
   generateRentalDues
+);
+
+r.post(
+  "/:id/dues/waiver",
+  verifyToken,
+  validate(idParamSchema, "params"),
+  authorize("rentalDue", "waiver", { policy: false }),
+  validate(rentalDueWaiverSchema),
+  setRentalDueWaiver
 );
 
 // Lifecycle

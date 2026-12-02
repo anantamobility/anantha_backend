@@ -42,15 +42,42 @@ export function periodStartFor(
 export type DuePeriod = { periodStart: Date; periodEnd: Date };
 
 export type DuePeriodView = DuePeriod & {
-  amount: Prisma.Decimal;
+  grossAmount: Prisma.Decimal;
+  waiverDays: number;
+  waiverAmount: Prisma.Decimal;
+  amount: Prisma.Decimal; // gross minus waiver
   paid: Prisma.Decimal;
   outstanding: Prisma.Decimal;
   status: "PENDING" | "PARTIALLY_PAID" | "PAID" | "OVERDUE";
 };
 
+export type StoredWaiver = {
+  periodStart: string;
+  days: number;
+  amount: string;
+  reason?: string | null;
+  updatedById?: string | null;
+  updatedAt?: string;
+};
+
+function isStoredWaiver(value: unknown): value is StoredWaiver {
+  if (!value || typeof value !== "object") return false;
+  const entry = value as Record<string, unknown>;
+  return (
+    typeof entry.periodStart === "string" &&
+    typeof entry.days === "number" &&
+    typeof entry.amount === "string"
+  );
+}
+
+export function parseWaivers(value: unknown): StoredWaiver[] {
+  return Array.isArray(value) ? value.filter(isStoredWaiver) : [];
+}
+
 /**
  * Rebuilds the whole due from stored totals: per-period amounts at the rental's
- * own rates, then collections applied oldest period first.
+ * own rates, minus any waiver on that period, then collections applied oldest
+ * period first.
  *
  * `billedThrough` is the cutoff of the last generate/close. A close that stops
  * mid-period leaves a partial period, so callers always allow the partial.
@@ -61,10 +88,12 @@ export function buildRentalDueView(input: {
   billedThrough: Date;
   rates: RentalRateFields;
   amountCollected: Prisma.Decimal;
+  waivers?: unknown;
   now?: Date;
 }): {
   periods: DuePeriodView[];
   amountDue: Prisma.Decimal;
+  waiverAmount: Prisma.Decimal;
   outstanding: Prisma.Decimal;
   status: "PENDING" | "PARTIALLY_PAID" | "PAID" | "OVERDUE";
   dueDate: Date;
@@ -76,24 +105,40 @@ export function buildRentalDueView(input: {
     includePartial: true,
   });
 
+  const waivers = new Map(
+    parseWaivers(input.waivers).map((waiver) => [
+      new Date(waiver.periodStart).toISOString(),
+      waiver,
+    ])
+  );
+
   let remaining = input.amountCollected;
   let amountDue = new Prisma.Decimal(0);
+  let waiverTotal = new Prisma.Decimal(0);
   let outstanding = new Prisma.Decimal(0);
   let dueDate = input.billedThrough;
   let dueDateSet = false;
 
   const views = periods.map((period) => {
-    const amount = calculateDueAmount({
+    const grossAmount = calculateDueAmount({
       period: input.period,
       periodStart: period.periodStart,
       periodEnd: period.periodEnd,
       rates: input.rates,
     });
+    const waiver = waivers.get(period.periodStart.toISOString());
+    const waiverDays = waiver?.days ?? 0;
+    const waiverAmount = waiver
+      ? Prisma.Decimal.min(toDecimal(waiver.amount), grossAmount)
+      : new Prisma.Decimal(0);
+    const amount = grossAmount.sub(waiverAmount);
+
     const paid = Prisma.Decimal.min(amount, remaining);
     remaining = remaining.sub(paid);
     const periodOutstanding = amount.sub(paid);
 
     amountDue = amountDue.add(amount);
+    waiverTotal = waiverTotal.add(waiverAmount);
     outstanding = outstanding.add(periodOutstanding);
     if (!dueDateSet && periodOutstanding.gt(0)) {
       dueDate = period.periodEnd;
@@ -102,6 +147,9 @@ export function buildRentalDueView(input: {
 
     return {
       ...period,
+      grossAmount,
+      waiverDays,
+      waiverAmount,
       amount,
       paid,
       outstanding: periodOutstanding,
@@ -117,6 +165,7 @@ export function buildRentalDueView(input: {
   return {
     periods: views,
     amountDue,
+    waiverAmount: waiverTotal,
     outstanding,
     status: deriveDueStatus({
       amountCollected: input.amountCollected,

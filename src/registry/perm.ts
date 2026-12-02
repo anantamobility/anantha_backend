@@ -56,7 +56,7 @@ export const PERMISSION_REGISTRY = [
   },
   {
     resource: 'rentalDue',
-    actions: ['read', 'generate']
+    actions: ['read', 'generate', 'waiver']
   },
   {
     resource: 'deposit',

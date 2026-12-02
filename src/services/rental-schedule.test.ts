@@ -308,6 +308,79 @@ describe("buildRentalDueView", () => {
   });
 });
 
+describe("buildRentalDueView waivers", () => {
+  const rates = {
+    dailyRate: "200",
+    weeklyRate: "1200",
+    fortnightlyRate: "5000",
+    monthlyRate: "3000",
+  };
+
+  it("subtracts the waiver from only the waived period", () => {
+    const view = buildRentalDueView({
+      rentalStartDate: START,
+      period: "WEEKLY",
+      billedThrough: d("2026-11-15T00:00:00Z"),
+      rates,
+      amountCollected: toDecimal(0),
+      waivers: [
+        { periodStart: "2026-11-08T00:00:00.000Z", days: 2, amount: "400.00" },
+      ],
+      now: d("2026-11-10T00:00:00Z"),
+    });
+
+    expect(view.periods.map((p) => p.grossAmount.toFixed(2))).toEqual([
+      "1200.00",
+      "1200.00",
+    ]);
+    expect(view.periods.map((p) => p.waiverAmount.toFixed(2))).toEqual([
+      "0.00",
+      "400.00",
+    ]);
+    expect(view.periods.map((p) => p.amount.toFixed(2))).toEqual([
+      "1200.00",
+      "800.00",
+    ]);
+    expect(view.amountDue.toFixed(2)).toBe("2000.00");
+    expect(view.waiverAmount.toFixed(2)).toBe("400.00");
+    expect(view.outstanding.toFixed(2)).toBe("2000.00");
+  });
+
+  it("caps a full-week waiver at the period gross", () => {
+    const view = buildRentalDueView({
+      rentalStartDate: START,
+      period: "WEEKLY",
+      billedThrough: d("2026-11-08T00:00:00Z"),
+      rates,
+      amountCollected: toDecimal(0),
+      waivers: [
+        { periodStart: "2026-11-01T00:00:00.000Z", days: 7, amount: "1400.00" },
+      ],
+      now: d("2026-11-02T00:00:00Z"),
+    });
+
+    expect(view.periods[0].waiverAmount.toFixed(2)).toBe("1200.00");
+    expect(view.periods[0].amount.toFixed(2)).toBe("0.00");
+    expect(view.amountDue.toFixed(2)).toBe("0.00");
+    expect(view.status).toBe("PAID");
+  });
+
+  it("ignores malformed waiver entries", () => {
+    const view = buildRentalDueView({
+      rentalStartDate: START,
+      period: "WEEKLY",
+      billedThrough: d("2026-11-08T00:00:00Z"),
+      rates,
+      amountCollected: toDecimal(0),
+      waivers: [{ periodStart: 1, days: "two", amount: null }],
+      now: d("2026-11-02T00:00:00Z"),
+    });
+
+    expect(view.periods[0].waiverAmount.toFixed(2)).toBe("0.00");
+    expect(view.amountDue.toFixed(2)).toBe("1200.00");
+  });
+});
+
 describe("deriveDueStatus", () => {
   const now = d("2026-11-20T00:00:00Z");
   const base = {

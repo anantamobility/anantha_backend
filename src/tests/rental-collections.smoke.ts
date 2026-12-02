@@ -22,6 +22,7 @@ let hubId = "";
 let vehicleId = "";
 let rentalId = "";
 let dueId = "";
+let weekTwoStart = "";
 
 const dateOnly = (offsetDays: number) =>
   new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
@@ -175,7 +176,13 @@ describe("rental dues + collections", () => {
       expect(money(period.outstanding)).toBe("1200.00");
     }
 
+    // Billed up to the last completed period, not to the click time.
+    expect(res.body.data.rentalDue.billedThrough).toBe(
+      res.body.data.periods[3].periodEnd
+    );
+
     dueId = res.body.data.rentalDue.id;
+    weekTwoStart = res.body.data.periods[1].periodStart;
   });
 
   it("regenerating is idempotent", async () => {
@@ -190,11 +197,11 @@ describe("rental dues + collections", () => {
     expect(money(res.body.data.rentalDue.amountDue)).toBe("4800.00");
   });
 
-  it("rejects a future throughDate", async () => {
+  it("rejects any body key on generate", async () => {
     const res = await request(app)
       .post(`/rentals/${rentalId}/dues/generate`)
       .set("authorization", `Bearer ${token}`)
-      .send({ throughDate: dateOnly(1) });
+      .send({ throughDate: dateOnly(-1) });
 
     expect(res.status, res.text).toBe(400);
   });
@@ -210,6 +217,43 @@ describe("rental dues + collections", () => {
     expect(res.body.data.periods).toHaveLength(4);
   });
 
+  it("waives 2 days of week two at the daily rate", async () => {
+    const res = await request(app)
+      .post(`/rentals/${rentalId}/dues/waiver`)
+      .set("authorization", `Bearer ${token}`)
+      .send({ periodStart: weekTwoStart, days: 2, reason: "vehicle down" });
+
+    expect(res.status, res.text).toBe(200);
+    expect(money(res.body.data.rentalDue.amountDue)).toBe("4400.00");
+    expect(money(res.body.data.rentalDue.waiverAmount)).toBe("400.00");
+    expect(money(res.body.data.periods[1].grossAmount)).toBe("1200.00");
+    expect(money(res.body.data.periods[1].waiverAmount)).toBe("400.00");
+    expect(money(res.body.data.periods[1].amount)).toBe("800.00");
+    expect(res.body.data.periods[1].waiverDays).toBe(2);
+    expect(res.body.data.rentalDue.waivers).toBeUndefined();
+  });
+
+  it("rejects more waiver days than the period holds", async () => {
+    const res = await request(app)
+      .post(`/rentals/${rentalId}/dues/waiver`)
+      .set("authorization", `Bearer ${token}`)
+      .send({ periodStart: weekTwoStart, days: 8 });
+
+    expect(res.status, res.text).toBe(400);
+  });
+
+  it("keeps the waiver after a reload", async () => {
+    const res = await request(app)
+      .get(`/rentals/${rentalId}/dues`)
+      .set("authorization", `Bearer ${token}`);
+
+    expect(res.status, res.text).toBe(200);
+    expect(money(res.body.data.rentalDue.amountDue)).toBe("4400.00");
+    expect(money(res.body.data.rentalDue.waiverAmount)).toBe("400.00");
+    expect(res.body.data.rentalDue.waivers).toBeUndefined();
+    expect(res.body.data.periods).toHaveLength(4);
+  });
+
   it("records a partial collection on the rental due", async () => {
     const res = await request(app)
       .post("/collections")
@@ -217,8 +261,8 @@ describe("rental dues + collections", () => {
       .send({ rentalDueId: dueId, amount: "500", paymentMethod: "CASH" });
 
     expect(res.status, res.text).toBe(201);
-    expect(money(res.body.data.outstandingBefore)).toBe("4800.00");
-    expect(money(res.body.data.outstandingAfter)).toBe("4300.00");
+    expect(money(res.body.data.outstandingBefore)).toBe("4400.00");
+    expect(money(res.body.data.outstandingAfter)).toBe("3900.00");
     expect(res.body.data.collection.purpose).toBe("RENT");
     expect(res.body.data.collection.payerType).toBe("RIDER");
     // The first unpaid period ended weeks ago, so the due reads OVERDUE.
@@ -229,7 +273,7 @@ describe("rental dues + collections", () => {
     const res = await request(app)
       .post("/collections")
       .set("authorization", `Bearer ${token}`)
-      .send({ rentalDueId: dueId, amount: "4301", paymentMethod: "CASH" });
+      .send({ rentalDueId: dueId, amount: "3901", paymentMethod: "CASH" });
 
     expect(res.status, res.text).toBe(409);
   });
@@ -238,7 +282,7 @@ describe("rental dues + collections", () => {
     const res = await request(app)
       .post("/collections")
       .set("authorization", `Bearer ${token}`)
-      .send({ rentalDueId: dueId, amount: "4300", paymentMethod: "UPI" });
+      .send({ rentalDueId: dueId, amount: "3900", paymentMethod: "UPI" });
 
     expect(res.status, res.text).toBe(201);
     expect(money(res.body.data.outstandingAfter)).toBe("0.00");
@@ -300,7 +344,7 @@ describe("rental dues + collections", () => {
     );
     expect(partialDays).toBeGreaterThan(0);
 
-    const expectedTotal = (4800 + 200 * partialDays).toFixed(2);
+    const expectedTotal = (4400 + 200 * partialDays).toFixed(2);
     expect(money(due!.amountDue)).toBe(expectedTotal);
     expect(money(res.body.data.rental.finalOutstandingAmount)).toBe(
       (200 * partialDays).toFixed(2)

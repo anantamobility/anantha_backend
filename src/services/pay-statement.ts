@@ -249,6 +249,7 @@ export async function generatePayStatement(
           outstandingAmount: true,
           dueDate: true,
           billedThrough: true,
+          waivers: true,
           rental: {
             select: {
               rentalNumber: true,
@@ -291,6 +292,7 @@ export async function generatePayStatement(
             monthlyRate: due.rental.monthlyRate,
           },
           amountCollected: nextCollected,
+          waivers: due.waivers,
         });
 
         const updated = await tx.rentalDue.updateMany({

@@ -871,6 +871,7 @@ model RentalDue {
   amountDue         Decimal         @db.Decimal(14, 2)
   amountCollected   Decimal         @default(0) @db.Decimal(14, 2)
   outstandingAmount Decimal         @db.Decimal(14, 2) //amount to be collected
+  waivers           Json?           @db.JsonB // [{ periodStart, days, amount, reason, updatedById, updatedAt }]
   status            RentalDueStatus @default(PENDING)
   generatedAt       DateTime        @default(now()) @db.Timestamptz(3)
   createdAt         DateTime        @default(now()) @db.Timestamptz(3)
@@ -1011,7 +1012,7 @@ model Invoice {
   dueDate            DateTime         @db.Timestamptz(3)
   status             InvoiceStatus    @default(DRAFT)
   subtotal           Decimal          @default(0) @db.Decimal(14, 2)
-  discountAmount     Decimal          @default(0) @db.Decimal(14, 2)
+  waiverAmount       Decimal          @default(0) @db.Decimal(14, 2)
   taxAmount          Decimal          @default(0) @db.Decimal(14, 2)
   totalAmount        Decimal          @default(0) @db.Decimal(14, 2)
   notes              String?

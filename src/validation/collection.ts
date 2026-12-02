@@ -31,13 +31,6 @@ export const paymentMethodSchema = z.enum([
   "OTHER",
 ]);
 
-export const rentalDueStatusSchema = z.enum([
-  "PENDING",
-  "PARTIALLY_PAID",
-  "PAID",
-  "OVERDUE",
-]);
-
 export const createCollectionSchema = z
   .object({
     rentalDueId: z.string().uuid("rentalDueId must be a valid UUID"),
@@ -65,17 +58,16 @@ export const listCollectionsQuerySchema = paginationQuerySchema
     sortOrder: z.enum(["asc", "desc"]).default("desc"),
   });
 
-export const generateDuesSchema = z
+export const generateDuesSchema = z.object({}).strict().default({});
+
+export const rentalDueWaiverSchema = z
   .object({
-    throughDate: istDateSchema
-      .optional()
-      .refine((value) => !value || value.getTime() <= Date.now(), {
-        message: "throughDate cannot be in the future",
-      }),
+    periodStart: istDateSchema,
+    days: z.number().int().min(0),
+    reason: z.string().trim().min(1).max(200).nullable().optional(),
   })
-  .strict()
-  .default({});
+  .strict();
 
 export type CreateCollectionInput = z.infer<typeof createCollectionSchema>;
 export type ListCollectionsQuery = z.infer<typeof listCollectionsQuerySchema>;
-export type GenerateDuesInput = z.infer<typeof generateDuesSchema>;
+export type RentalDueWaiverInput = z.infer<typeof rentalDueWaiverSchema>;

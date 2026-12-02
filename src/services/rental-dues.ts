@@ -6,12 +6,13 @@ import {
   buildDuePeriods,
   buildRentalDueView,
   calculateDueAmount,
+  daysInPeriod,
+  parseWaivers,
   toDecimal,
+  type StoredWaiver,
 } from "./rental-schedule.js";
 import { recordLedgerEntry } from "./ledger.js";
-import type {
-  GenerateDuesInput,
-} from "../validation/collection.js";
+import type { RentalDueWaiverInput } from "../validation/collection.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -105,6 +106,7 @@ export async function generateRentalDues(
     select: {
       billedThrough: true,
       amountCollected: true,
+      waivers: true,
     },
   });
 
@@ -131,7 +133,6 @@ export async function generateRentalDues(
       rentalId: rental.id,
       rentalNumber: rental.rentalNumber,
       collectionPeriod: rental.collectionPeriod,
-      throughDate: input.throughDate,
       periodsProcessed: 0,
       generated: 0,
       rentalDue: null,
@@ -146,6 +147,7 @@ export async function generateRentalDues(
     billedThrough: new Date(cutoffMs),
     rates: ratesOf(rental),
     amountCollected,
+    waivers: existing?.waivers,
   });
 
   const due = await tx.rentalDue.upsert({
@@ -217,10 +219,9 @@ export async function generateRentalDues(
     rentalId: rental.id,
     rentalNumber: rental.rentalNumber,
     collectionPeriod: rental.collectionPeriod,
-    throughDate: input.throughDate,
     periodsProcessed: periods.length,
     generated: billable.length,
-    rentalDue: due,
+    rentalDue: { ...due, waiverAmount: view.waiverAmount },
     periods: view.periods,
   };
 }
@@ -236,7 +237,7 @@ export async function getRentalDue(rentalId: string) {
 
   const due = await prisma.rentalDue.findUnique({
     where: { rentalId },
-    select: rentalDueSelect,
+    select: { ...rentalDueSelect, waivers: true },
   });
 
   if (!due) {
@@ -249,26 +250,196 @@ export async function getRentalDue(rentalId: string) {
     billedThrough: due.billedThrough,
     rates: ratesOf(rental),
     amountCollected: toDecimal(due.amountCollected),
+    waivers: due.waivers,
   });
 
+  const { waivers: _waivers, ...dueRow } = due;
+
   return {
-    rentalDue: { ...due, status: view.status, dueDate: view.dueDate },
+    rentalDue: {
+      ...dueRow,
+      status: view.status,
+      dueDate: view.dueDate,
+      waiverAmount: view.waiverAmount,
+    },
     periods: view.periods,
   };
 }
 
-export async function generateDues(
+export async function setRentalDueWaiver(
   rentalId: string,
-  input: GenerateDuesInput,
+  input: RentalDueWaiverInput,
   actor: AuditActor
 ) {
-  const throughDate = input.throughDate ?? new Date();
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const rental = await tx.rental.findUnique({
+        where: { id: rentalId },
+        select: rentalDueRentalSelect,
+      });
+      if (!rental) {
+        throw new AppError("Rental not found", 404);
+      }
 
+      // Same lock as generate, so a waiver cannot race a billing run.
+      await tx.$queryRaw`SELECT id FROM rentals WHERE id = ${rental.id} FOR UPDATE`;
+
+      const due = await tx.rentalDue.findUnique({
+        where: { rentalId },
+        select: {
+          id: true,
+          billedThrough: true,
+          amountCollected: true,
+          waivers: true,
+        },
+      });
+      if (!due) {
+        throw new AppError("Generate dues before applying a waiver", 409);
+      }
+
+      const periods = buildDuePeriods({
+        startDate: rental.startDate,
+        period: rental.collectionPeriod,
+        throughDate: due.billedThrough,
+        includePartial: true,
+      });
+      const period = periods.find(
+        (candidate) =>
+          candidate.periodStart.getTime() === input.periodStart.getTime()
+      );
+      if (!period) {
+        throw new AppError(
+          "periodStart is not a billed period for this rental",
+          400
+        );
+      }
+
+      const maxDays = daysInPeriod(period.periodStart, period.periodEnd);
+      if (input.days > maxDays) {
+        throw new AppError(
+          `days cannot exceed ${maxDays} for this period`,
+          400
+        );
+      }
+
+      const amountCollected = toDecimal(due.amountCollected);
+      const currentView = buildRentalDueView({
+        rentalStartDate: rental.startDate,
+        period: rental.collectionPeriod,
+        billedThrough: due.billedThrough,
+        rates: ratesOf(rental),
+        amountCollected,
+        waivers: due.waivers,
+      });
+      const currentPeriod = currentView.periods.find(
+        (candidate) =>
+          candidate.periodStart.getTime() === input.periodStart.getTime()
+      )!;
+
+      const key = period.periodStart.toISOString();
+      const others = parseWaivers(due.waivers).filter(
+        (entry) => entry.periodStart !== key
+      );
+      let waivers: StoredWaiver[] = others;
+      if (input.days > 0) {
+        if (!rental.dailyRate) {
+          throw new AppError("Rental has no daily rate", 409);
+        }
+        const gross = calculateDueAmount({
+          period: rental.collectionPeriod,
+          periodStart: period.periodStart,
+          periodEnd: period.periodEnd,
+          rates: ratesOf(rental),
+        });
+        const amount = Prisma.Decimal.min(
+          toDecimal(rental.dailyRate).mul(input.days),
+          gross
+        ).toDecimalPlaces(2);
+        waivers = [
+          ...others,
+          {
+            periodStart: key,
+            days: input.days,
+            amount: amount.toFixed(2),
+            reason: input.reason ?? null,
+            updatedById: actor.userId,
+            updatedAt: new Date().toISOString(),
+          },
+        ];
+      }
+
+      const view = buildRentalDueView({
+        rentalStartDate: rental.startDate,
+        period: rental.collectionPeriod,
+        billedThrough: due.billedThrough,
+        rates: ratesOf(rental),
+        amountCollected,
+        waivers,
+      });
+      const nextPeriod = view.periods.find(
+        (candidate) =>
+          candidate.periodStart.getTime() === input.periodStart.getTime()
+      )!;
+
+      if (currentPeriod.paid.gt(nextPeriod.amount)) {
+        throw new AppError(
+          "This period already has collections above the waived amount",
+          409
+        );
+      }
+
+      await tx.rentalDue.update({
+        where: { id: due.id },
+        data: {
+          waivers: waivers as Prisma.InputJsonValue,
+          amountDue: view.amountDue,
+          outstandingAmount: view.outstanding,
+          status: view.status,
+          dueDate: view.dueDate,
+        },
+        select: { id: true },
+      });
+
+      await logAudit({
+        ...actor,
+        action: "UPDATE",
+        resource: "RentalDue",
+        resourceId: rental.id,
+        newData: {
+          rentalNumber: rental.rentalNumber,
+          periodStart: period.periodStart,
+          days: input.days,
+          waiverAmount: nextPeriod.waiverAmount,
+          reason: input.reason ?? null,
+        },
+        summary: `${actor.userName} set a ${input.days}-day waiver on rental ${rental.rentalNumber} for ${period.periodStart
+          .toISOString()
+          .slice(0, 10)}.`,
+        db: tx,
+        throwOnError: true,
+      });
+
+      const updated = await tx.rentalDue.findUniqueOrThrow({
+        where: { rentalId },
+        select: rentalDueSelect,
+      });
+
+      return {
+        rentalDue: { ...updated, waiverAmount: view.waiverAmount },
+        periods: view.periods,
+      };
+    });
+  } catch (err) {
+    throw AppError.fromPrisma(err, "Waiver could not be applied") ?? err;
+  }
+}
+
+export async function generateDues(rentalId: string, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) =>
       generateRentalDues(tx, {
         rentalId,
-        throughDate,
+        throughDate: new Date(),
         actor,
       })
     );

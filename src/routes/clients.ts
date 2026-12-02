@@ -4,9 +4,9 @@ import { authorize } from "../middleware/pbac.js";
 import { validate } from "../middleware/validate.js";
 import { idParamSchema } from "../validation/common.js";
 import { changeClientStatusSchema, clientContractParamsSchema, createClientContractSchema, createClientSchema, listClientsQuerySchema, updateClientContractSchema, updateClientSchema } from "../validation/client.js";
-import { generateClientDuesSchema, listClientCollectionsQuerySchema, listClientDuesQuerySchema } from "../validation/clientFinance.js";
+import { listClientCollectionsQuerySchema } from "../validation/clientFinance.js";
 import { changeClientStatus, createClient, createClientContract, deleteClient, getClientById, getClients, updateClient, updateClientContract } from "../controllers/client/client.controller.js";
-import { generateClientDues, getClientCollections, getClientDues, getClientFinancials } from "../controllers/client/client-finance.controller.js";
+import { getClientCollections } from "../controllers/client/client-finance.controller.js";
 
 const r = Router();
 
@@ -20,16 +20,6 @@ r.post("/:id/contract", verifyToken, validate(idParamSchema, "params"), authoriz
 r.patch("/:id/contracts/:contractId", verifyToken, validate(clientContractParamsSchema, "params"), authorize("client", "update"), validate(updateClientContractSchema), updateClientContract);
 
 
-// Commented for route review + frontend integration.
-
-// r.get("/:id/financials", verifyToken, validate(idParamSchema, "params"), authorize("client", "read", { policy: false }), getClientFinancials);
-r.get("/:id/dues", verifyToken, validate(idParamSchema, "params"), authorize("rentalDue", "read", { policy: false }), validate(listClientDuesQuerySchema, "query"), getClientDues);
 r.get("/:id/collections", verifyToken, validate(idParamSchema, "params"), authorize("collection", "read", { policy: false }), validate(listClientCollectionsQuerySchema, "query"), getClientCollections);
-
-// used for bulk due generation.
-//r.post("/:id/dues/generate", verifyToken, validate(idParamSchema, "params"), authorize("rentalDue", "generate", { policy: false }), validate(generateClientDuesSchema), generateClientDues);
-
-
-
 
 export default r;
