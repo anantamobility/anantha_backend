@@ -23,7 +23,6 @@ export const deployOutSchema = z
 export const deployInSchema = z
   .object({
     inHubId: z.string().uuid("inHubId must be a valid UUID"),
-    endDate: z.coerce.date().optional(),
     endOdometer: z.number().int().min(0).optional(),
     vehicleReturnStatus: vehicleStatusOnReturnSchema.optional(),
   })

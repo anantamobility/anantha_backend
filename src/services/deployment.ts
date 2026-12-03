@@ -134,7 +134,7 @@ export async function deploymentIn(
         );
       }
 
-      const endDate = input.endDate ?? new Date();
+      const endDate = new Date();
       if (endDate.getTime() < deployment.startDate.getTime()) {
         throw new AppError("endDate cannot be before the deployment start date", 400);
       }

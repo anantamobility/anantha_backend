@@ -55,7 +55,6 @@ Rentals are created in `DRAFT`. Activation requires an active vehicle assignment
 | `hubId` | UUID / null | Optional; must be active |
 | `rateCardId`, `manualPricing` | UUID / object | Exactly one pricing source is required |
 | `startDate` | ISO date | Required |
-| `expectedEndDate` | ISO date / null | Optional; must be later than `startDate` |
 | `collectionPeriod` | `WEEKLY`, `EVERY_15_DAYS`, `MONTHLY` | Required |
 | `securityDepositAmount` | decimal string | Required, non-negative, at most 2 decimal places |
 | `billingFrequency` | `WEEKLY`, `FORTNIGHTLY`, `MONTHLY` / null | Optional; defaults from the ratecard |
@@ -163,7 +162,7 @@ All routes require a bearer token.
 
 ## Query parameters
 
-`GET /rentals` supports `page`, `limit`, `search`, `rentalType`, `status`, `clientId`, `riderId`, `hubId`, `collectionPeriod`, `sortBy` (`rentalNumber`, `startDate`, `expectedEndDate`, `status`, `createdAt`, `updatedAt`) and `sortOrder`.
+`GET /rentals` supports `page`, `limit`, `search`, `rentalType`, `status`, `clientId`, `riderId`, `hubId`, `collectionPeriod`, `sortBy` (`rentalNumber`, `startDate`, `status`, `createdAt`, `updatedAt`) and `sortOrder`.
 
 `GET /collections` supports `page`, `limit`, `search`, `rentalId`, `clientId`, `riderId`, `status`, `paymentMethod`, `from`, `to`, `sortBy` (`receivedAt`, `amount`, `status`, `createdAt`, `updatedAt`) and `sortOrder`.
 

@@ -694,7 +694,6 @@ model Rental {
   hub                     Hub              @relation(fields: [hubId], references: [id], onDelete: Restrict)
   startDate               DateTime         @db.Timestamptz(3)
   endDate                 DateTime?        @db.Timestamptz(3)
-  expectedEndDate         DateTime?        @db.Timestamptz(3)
   status                  RentalStatus     @default(ACTIVE)
   statusChangedAt         DateTime?        @db.Timestamptz(3)
   // agreementRef            String?

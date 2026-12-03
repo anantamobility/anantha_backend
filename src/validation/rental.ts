@@ -74,7 +74,6 @@ const createRentalBaseSchema = z
     hubId: z.string().uuid("hubId must be a valid UUID"),
     vehicleId: z.string().uuid("vehicleId must be a valid UUID"),
     startDate: z.coerce.date(),
-    expectedEndDate: z.coerce.date().nullable().optional(),
     collectionPeriod: collectionPeriodSchema,
     securityDepositAmount: moneySchema(2, "securityDepositAmount"),
     manualPricing: manualPricingSchema,
@@ -88,8 +87,6 @@ function validateRentalClassification(
     b2cMode?: "AML_RIDER" | "INDIVIDUAL_RIDER" | null;
     b2bRiderMgmt?: "CLIENT_MANAGED" | "AML_MANAGED" | null;
     riderId?: string | null;
-    startDate?: Date;
-    expectedEndDate?: Date | null;
   },
   ctx: z.RefinementCtx
 ) {
@@ -134,17 +131,6 @@ function validateRentalClassification(
     }
   }
 
-  if (
-    value.expectedEndDate &&
-    value.startDate &&
-    value.expectedEndDate.getTime() <= value.startDate.getTime()
-  ) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["expectedEndDate"],
-      message: "expectedEndDate must be later than startDate",
-    });
-  }
 }
 
 export const createRentalSchema = createRentalBaseSchema.superRefine(
@@ -164,7 +150,6 @@ export const listRentalsQuerySchema = paginationQuerySchema
       .enum([
         "rentalNumber",
         "startDate",
-        "expectedEndDate",
         "status",
         "createdAt",
         "updatedAt",
