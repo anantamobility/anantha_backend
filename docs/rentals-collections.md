@@ -53,11 +53,11 @@ Rentals are created in `DRAFT`. Activation requires an active vehicle assignment
 | `clientId` | UUID | Required; active, non-deleted client |
 | `riderId` | UUID / null | Required for B2C; must be `ACTIVE` and match the client/classification |
 | `hubId` | UUID / null | Optional; must be active |
-| `rateCardId`, `manualPricing` | UUID / object | Exactly one pricing source is required |
+| `rateCardId` | UUID | Required; active, non-deleted rate card. Rates, `securityDeposit` and `collectionPeriod` are copied from it |
 | `startDate` | ISO date | Required |
-| `collectionPeriod` | `WEEKLY`, `EVERY_15_DAYS`, `MONTHLY` | Required |
+| `collectionPeriod` | `WEEKLY`, `MONTHLY` | Copied from the rate card; drives due generation |
 | `securityDepositAmount` | decimal string | Required, non-negative, at most 2 decimal places |
-| `billingFrequency` | `WEEKLY`, `FORTNIGHTLY`, `MONTHLY` / null | Optional; defaults from the ratecard |
+| `billingFrequency` | `WEEKLY`, `MONTHLY` / null | Optional; defaults from the ratecard |
 | `currency` | string | Optional 3-letter ISO code; defaults from pricing or `INR` |
 | `vehicleId` | UUID / null | Optional; if supplied it is assigned immediately and the vehicle must be `IDLE` |
 
@@ -107,7 +107,7 @@ npx tsx src/database/seed.ts
 - `MONTHLY` advances by UTC calendar month.
 - A due is generated when its period start is on or before the requested `throughDate`.
 - `oldestUnpaidPeriodEnd` is the end of the first period with outstanding; when all is paid it stays at `billedThrough`.
-- Full periods use `weeklyRate`, `fortnightlyRate` or `monthlyRate` when available. Partial periods fall back to `dailyRate * actual days in period`.
+- Full periods use `weeklyRate` or `monthlyRate` when available. Partial periods fall back to `dailyRate * actual days in period`.
 - Due statuses: `PENDING`, `PARTIALLY_PAID`, `PAID`, `OVERDUE`.
 - Dues are unique by `(rentalId, periodStart, periodEnd)`; generation is idempotent.
 - Rent adjustments mutate the oldest open dues: `CREDIT` reduces `amountDue` and outstanding, `DEBIT` increases them.
@@ -176,10 +176,10 @@ The following conventions are implemented and intentionally documented because t
 
 1. `collectionPeriod` is separate from `billingFrequency`; only the former drives due generation.
 2. `MONTHLY` means a UTC calendar month, not a fixed 30-day period.
-3. A due date equals the period start.
+3. `oldestUnpaidPeriodEnd` is the end of the first period with outstanding; `billedThrough` when everything is paid.
 4. If a rental closes mid-period, the final period is billed in full.
-5. Weekly/fortnightly/monthly rates apply to full periods; otherwise `dailyRate * actual days`.
-6. A returned vehicle becomes `IDLE`, unless it has an open service record or `vehicleReturnStatus` is supplied.
+5. Weekly/monthly rates apply to full periods; otherwise `dailyRate * actual days`.
+6. A returned vehicle becomes `IDLE`, unless it has an open service record.
 7. A B2B rental requires a `CORPORATE` client. A B2C rental requires a rider, and that rider must be `ACTIVE`.
 8. Collections require an `ACTIVE` or `ON_HOLD` rental.
 9. Overpayments are rejected rather than stored as credit.
@@ -201,14 +201,8 @@ curl -X POST "$BASE_URL/rentals" \
     "clientId": "'"$CLIENT_ID"'",
     "riderId": "'"$RIDER_ID"'",
     "vehicleId": "'"$VEHICLE_ID"'",
-    "startDate": "2026-01-01T00:00:00.000Z",
-    "collectionPeriod": "MONTHLY",
-    "securityDepositAmount": "2000.00",
-    "manualPricing": {
-      "dailyRate": "500.0000",
-      "monthlyRate": "12000.0000",
-      "currency": "INR"
-    }
+    "rateCardId": "'"$RATE_CARD_ID"'",
+    "startDate": "2026-01-01T00:00:00.000Z"
   }'
 ```
 

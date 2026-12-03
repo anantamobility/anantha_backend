@@ -40,9 +40,9 @@ Clients are soft-deleted through `deletedAt`. Client delete is blocked while the
 | `description` | string / null | Optional, max 2000 characters |
 | `vehicleCategory` | string / null | Optional free-text category, max 100 characters |
 | `rentalType` | `B2C`, `B2B` / null | Optional |
-| `billingFrequency` | `WEEKLY`, `FORTNIGHTLY`, `MONTHLY` / null | Optional |
+| `collectionPeriod` | `WEEKLY`, `MONTHLY` | Optional; defaults to `WEEKLY`. Copied to the rental |
 | `dailyRate` | decimal string | Required, greater than 0, at most 4 decimal places |
-| `weeklyRate`, `fortnightlyRate`, `monthlyRate` | decimal string / null | Optional, non-negative, at most 4 decimal places |
+| `weeklyRate`, `monthlyRate` | decimal string / null | Optional, non-negative, at most 4 decimal places |
 | `securityDeposit` | decimal string / null | Optional, non-negative, at most 2 decimal places |
 | `currency` | string | Optional 3-letter ISO code, uppercased; defaults to `INR` |
 | `effectiveFrom` | ISO date | Required |
@@ -52,11 +52,9 @@ Clients are soft-deleted through `deletedAt`. Client delete is blocked while the
 
 Ratecards are a read-only price catalog: `clientId` is not accepted by create or update. Monetary values may be sent as JSON strings or numbers and are stored as `Decimal`; the API never performs floating-point arithmetic.
 
-`GET /ratecards/:id` includes `_count.rentals`.
-
 ### Historical pricing
 
-Once any rental references a ratecard (`Rental.rateCardId`), the ratecard's commercial terms are frozen. `PATCH /ratecards/:id` returns `409 CONFLICT` if the body contains any of `vehicleCategory`, `rentalType`, `billingFrequency`, `dailyRate`, `weeklyRate`, `fortnightlyRate`, `monthlyRate`, `securityDeposit`, `currency`, `effectiveFrom`, `effectiveTo` or `terms`. `name` and `description` remain editable. Create a new ratecard for new pricing instead of rewriting history.
+Once any rental references a ratecard (`Rental.rateCardId`), the ratecard is locked. `PATCH /ratecards/:id`, `PATCH /ratecards/:id/status` and `DELETE /ratecards/:id` all return `409 CONFLICT`, and the card row is locked with `SELECT ... FOR UPDATE`. Create a new ratecard for new pricing instead of rewriting history; existing rentals keep their copied rates.
 
 ## Endpoints
 

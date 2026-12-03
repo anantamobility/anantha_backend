@@ -2,6 +2,7 @@ import { z } from "zod";
 import { paginationQuerySchema, searchQuerySchema } from "./common.js";
 
 export const rentalTypeSchema = z.enum(["B2C", "B2B"]);
+export const collectionPeriodSchema = z.enum(["WEEKLY", "MONTHLY"]);
 
 const rateCardCodeSchema = z
   .string()
@@ -50,9 +51,9 @@ const rateCardBaseShape = {
     .nullable()
     .optional(),
   rentalType: rentalTypeSchema.nullable().optional(),
+  collectionPeriod: collectionPeriodSchema.optional(),
   dailyRate: moneySchema(4, "dailyRate", { positive: true }),
   weeklyRate: moneySchema(4, "weeklyRate").nullable().optional(),
-  fortnightlyRate: moneySchema(4, "fortnightlyRate").nullable().optional(),
   monthlyRate: moneySchema(4, "monthlyRate").nullable().optional(),
   securityDeposit: moneySchema(2, "securityDeposit").nullable().optional(),
   terms: z.json().nullable().optional(),

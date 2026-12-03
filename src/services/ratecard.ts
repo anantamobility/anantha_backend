@@ -17,9 +17,9 @@ export const rateCardListSelect = {
   description: true,
   vehicleCategory: true,
   rentalType: true,
+  collectionPeriod: true,
   dailyRate: true,
   weeklyRate: true,
-  fortnightlyRate: true,
   monthlyRate: true,
   securityDeposit: true,
   isActive: true,
@@ -40,6 +40,18 @@ function termsInput(
   return value as Prisma.InputJsonValue;
 }
 
+async function lockAndAssertUnused(tx: Prisma.TransactionClient, id: string) {
+  await tx.$queryRaw`SELECT id FROM rate_cards WHERE id = ${id} FOR UPDATE`;
+
+  const inUse = await tx.rental.count({ where: { rateCardId: id } });
+  if (inUse > 0) {
+    throw new AppError(
+      "Ratecard is in use by a rental and cannot be changed",
+      409
+    );
+  }
+}
+
 export async function createRateCard(
   input: CreateRateCardInput,
   actor: AuditActor
@@ -52,9 +64,9 @@ export async function createRateCard(
         description: input.description ?? null,
         vehicleCategory: input.vehicleCategory ?? null,
         rentalType: input.rentalType ?? null,
+        collectionPeriod: input.collectionPeriod ?? "WEEKLY",
         dailyRate: input.dailyRate,
         weeklyRate: input.weeklyRate ?? null,
-        fortnightlyRate: input.fortnightlyRate ?? null,
         monthlyRate: input.monthlyRate ?? null,
         securityDeposit: input.securityDeposit ?? null,
         isActive: input.isActive ?? true,
@@ -168,6 +180,8 @@ export async function updateRateCard(
         throw new AppError("Ratecard not found", 404);
       }
 
+      await lockAndAssertUnused(tx, id);
+
       const data: Prisma.RateCardUncheckedUpdateInput = {};
       if (input.name !== undefined) data.name = input.name;
       if (input.description !== undefined) {
@@ -177,11 +191,11 @@ export async function updateRateCard(
         data.vehicleCategory = input.vehicleCategory;
       }
       if (input.rentalType !== undefined) data.rentalType = input.rentalType;
+      if (input.collectionPeriod !== undefined) {
+        data.collectionPeriod = input.collectionPeriod;
+      }
       if (input.dailyRate !== undefined) data.dailyRate = input.dailyRate;
       if (input.weeklyRate !== undefined) data.weeklyRate = input.weeklyRate;
-      if (input.fortnightlyRate !== undefined) {
-        data.fortnightlyRate = input.fortnightlyRate;
-      }
       if (input.monthlyRate !== undefined) {
         data.monthlyRate = input.monthlyRate;
       }
@@ -231,6 +245,8 @@ export async function changeRateCardStatus(
       if (!existing || existing.deletedAt) {
         throw new AppError("Ratecard not found", 404);
       }
+
+      await lockAndAssertUnused(tx, id);
 
       if (existing.isActive === input.isActive) {
         throw new AppError(
@@ -293,6 +309,8 @@ export async function deleteRateCard(id: string, actor: AuditActor) {
       if (!existing || existing.deletedAt) {
         throw new AppError("Ratecard not found", 404);
       }
+
+      await lockAndAssertUnused(tx, id);
 
       const deletedAt = new Date();
       const rateCard = await tx.rateCard.update({

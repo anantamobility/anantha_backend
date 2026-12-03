@@ -65,7 +65,6 @@ async function assertCollectibleDue(tx: Tx, rentalDueId: string) {
           collectionPeriod: true,
           dailyRate: true,
           weeklyRate: true,
-          fortnightlyRate: true,
           monthlyRate: true,
         },
       },
@@ -100,10 +99,9 @@ async function applyCollectionToDue(
     waivers: Prisma.JsonValue;
     rental: {
       startDate: Date;
-      collectionPeriod: "WEEKLY" | "FORTNIGHTLY" | "MONTHLY";
+      collectionPeriod: "WEEKLY" | "MONTHLY";
       dailyRate: Prisma.Decimal | null;
       weeklyRate: Prisma.Decimal | null;
-      fortnightlyRate: Prisma.Decimal | null;
       monthlyRate: Prisma.Decimal | null;
     };
   },
@@ -125,7 +123,6 @@ async function applyCollectionToDue(
     rates: {
       dailyRate: due.rental.dailyRate,
       weeklyRate: due.rental.weeklyRate,
-      fortnightlyRate: due.rental.fortnightlyRate,
       monthlyRate: due.rental.monthlyRate,
     },
     amountCollected: nextCollected,

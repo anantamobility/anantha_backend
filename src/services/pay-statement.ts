@@ -257,7 +257,6 @@ export async function generatePayStatement(
               collectionPeriod: true,
               dailyRate: true,
               weeklyRate: true,
-              fortnightlyRate: true,
               monthlyRate: true,
             },
           },
@@ -288,7 +287,6 @@ export async function generatePayStatement(
           rates: {
             dailyRate: due.rental.dailyRate,
             weeklyRate: due.rental.weeklyRate,
-            fortnightlyRate: due.rental.fortnightlyRate,
             monthlyRate: due.rental.monthlyRate,
           },
           amountCollected: nextCollected,

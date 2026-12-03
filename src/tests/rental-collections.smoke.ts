@@ -21,6 +21,7 @@ let clientId = "";
 let hubId = "";
 let vehicleId = "";
 let rentalId = "";
+let rateCardId = "";
 let dueId = "";
 let weekTwoStart = "";
 
@@ -71,6 +72,20 @@ beforeAll(async () => {
   });
   expect(vehicle, "no IDLE vehicle in the DB").toBeTruthy();
   vehicleId = vehicle!.id;
+
+  const rateCard = await request(app)
+    .post("/ratecards")
+    .set("authorization", `Bearer ${token}`)
+    .send({
+      name: "Smoke weekly",
+      rentalType: "B2C",
+      collectionPeriod: "WEEKLY",
+      dailyRate: "200",
+      weeklyRate: "1200",
+      securityDeposit: "2000",
+    });
+  expect(rateCard.status, rateCard.text).toBe(201);
+  rateCardId = rateCard.body.data.rateCard.id;
 });
 
 afterAll(async () => {
@@ -152,6 +167,12 @@ afterAll(async () => {
       await tx.rental.delete({ where: { id: rentalId } });
     });
   }
+  if (rateCardId) {
+    await prisma.auditLog.deleteMany({
+      where: { resource: "RateCard", resourceId: rateCardId },
+    });
+    await prisma.rateCard.delete({ where: { id: rateCardId } });
+  }
   await prisma.$disconnect();
 });
 
@@ -168,14 +189,29 @@ describe("rental dues + collections", () => {
         hubId,
         vehicleId,
         startDate: dateOnly(-30),
-        collectionPeriod: "WEEKLY",
-        securityDepositAmount: "2000",
-        manualPricing: { dailyRate: "200", weeklyRate: "1200" },
+        rateCardId,
       });
 
     expect(res.status, res.text).toBe(201);
     rentalId = res.body.data.rental.id;
     expect(rentalId).toBeTruthy();
+    expect(res.body.data.rental.rateCardId).toBe(rateCardId);
+    expect(res.body.data.rental.collectionPeriod).toBe("WEEKLY");
+  });
+
+  it("locks a ratecard that is used by a rental", async () => {
+    const update = await request(app)
+      .patch(`/ratecards/${rateCardId}`)
+      .set("authorization", `Bearer ${token}`)
+      .send({ name: "Smoke weekly v2" });
+
+    expect(update.status, update.text).toBe(409);
+
+    const removed = await request(app)
+      .delete(`/ratecards/${rateCardId}`)
+      .set("authorization", `Bearer ${token}`);
+
+    expect(removed.status, removed.text).toBe(409);
   });
 
   it("does not deploy out a vehicle that is already deployed", async () => {

@@ -33,9 +33,6 @@ export function periodStartFor(
   index: number
 ): Date {
   if (period === "WEEKLY") return addDaysUtc(rentalStartDate, index * 7);
-  if (period === "FORTNIGHTLY") {
-    return addDaysUtc(rentalStartDate, index * 14);
-  }
   return addMonthsUtc(rentalStartDate, index);
 }
 
@@ -225,7 +222,6 @@ export function daysInPeriod(periodStart: Date, periodEnd: Date): number {
 export type RentalRateFields = {
   dailyRate: unknown;
   weeklyRate?: unknown;
-  fortnightlyRate?: unknown;
   monthlyRate?: unknown;
 };
 
@@ -234,7 +230,6 @@ export type RentalRateFields = {
  *
  * Convention:
  * - WEEKLY uses weeklyRate for a full 7-day period.
- * - FORTNIGHTLY uses fortnightlyRate for a full 14-day period.
  * - MONTHLY uses monthlyRate for a full calendar-month period.
  * - Anything else falls back to dailyRate * number of days in the period.
  *
@@ -253,14 +248,6 @@ export function calculateDueAmount(input: {
 
   if (period === "WEEKLY" && rates.weeklyRate != null && days === 7) {
     return toDecimal(rates.weeklyRate as string).toDecimalPlaces(2);
-  }
-
-  if (
-    period === "FORTNIGHTLY" &&
-    rates.fortnightlyRate != null &&
-    days === 14
-  ) {
-    return toDecimal(rates.fortnightlyRate as string).toDecimalPlaces(2);
   }
 
   if (period === "MONTHLY" && rates.monthlyRate != null) {

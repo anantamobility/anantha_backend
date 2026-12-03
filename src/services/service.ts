@@ -1490,7 +1490,6 @@ export async function returnReplacement(
           collectionPeriod: true,
           dailyRate: true,
           weeklyRate: true,
-          fortnightlyRate: true,
           monthlyRate: true,
         },
       });
@@ -1503,7 +1502,6 @@ export async function returnReplacement(
             rates: {
               dailyRate: replacementRental.dailyRate,
               weeklyRate: replacementRental.weeklyRate,
-              fortnightlyRate: replacementRental.fortnightlyRate,
               monthlyRate: replacementRental.monthlyRate,
             },
           });

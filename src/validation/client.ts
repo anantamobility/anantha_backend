@@ -110,7 +110,7 @@ const clientContractBaseShape = {
     .max(50),
   dailyRate: moneySchema(4, "dailyRate"),
   securityDeposit: moneySchema(2, "securityDeposit").nullable().optional(),
-  billingFrequency: z.enum(["WEEKLY", "FORTNIGHTLY", "MONTHLY"]),
+  billingFrequency: z.enum(["WEEKLY", "MONTHLY"]),
   minBillingDays: optionalCount,
   graceDays: optionalCount,
   paymentTermsDays: optionalCount,

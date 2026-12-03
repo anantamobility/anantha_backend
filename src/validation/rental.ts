@@ -6,7 +6,6 @@ export const b2cModeSchema = z.enum(["AML_RIDER", "INDIVIDUAL_RIDER"]);
 export const b2bRiderMgmtSchema = z.enum(["CLIENT_MANAGED", "AML_MANAGED"]);
 export const collectionPeriodSchema = z.enum([
   "WEEKLY",
-  "FORTNIGHTLY",
   "MONTHLY",
 ]);
 export const rentalStatusSchema = z.enum([
@@ -47,17 +46,6 @@ const optionalNullableUuid = (field: string) =>
 const optionalNullableString = (max: number) =>
   z.string().trim().min(1).max(max).nullable().optional();
 
-export const manualPricingSchema = z
-  .object({
-    dailyRate: moneySchema(4, "dailyRate", { positive: true }),
-    weeklyRate: moneySchema(4, "weeklyRate").nullable().optional(),
-    fortnightlyRate: moneySchema(4, "fortnightlyRate").nullable().optional(),
-    monthlyRate: moneySchema(4, "monthlyRate").nullable().optional(),
-    securityDeposit: moneySchema(2, "securityDeposit").nullable().optional(),
-    notes: z.string().trim().max(2000).nullable().optional(),
-  })
-  .strict();
-
 const createRentalBaseSchema = z
   .object({
     rentalType: rentalTypeSchema,
@@ -67,10 +55,8 @@ const createRentalBaseSchema = z
     riderId: optionalNullableUuid("riderId"),
     hubId: z.string().uuid("hubId must be a valid UUID"),
     vehicleId: z.string().uuid("vehicleId must be a valid UUID"),
+    rateCardId: z.string().uuid("rateCardId must be a valid UUID"),
     startDate: z.coerce.date(),
-    collectionPeriod: collectionPeriodSchema,
-    securityDepositAmount: moneySchema(2, "securityDepositAmount"),
-    manualPricing: manualPricingSchema,
     notes: optionalNullableString(2000),
   })
   .strict();

@@ -14,10 +14,10 @@ CREATE TYPE "B2CMode" AS ENUM ('AML_RIDER', 'INDIVIDUAL_RIDER');
 CREATE TYPE "B2BRiderMgmt" AS ENUM ('CLIENT_MANAGED', 'AML_MANAGED');
 
 -- CreateEnum
-CREATE TYPE "BillingFrequency" AS ENUM ('WEEKLY', 'FORTNIGHTLY', 'MONTHLY');
+CREATE TYPE "BillingFrequency" AS ENUM ('WEEKLY', 'MONTHLY');
 
 -- CreateEnum
-CREATE TYPE "CollectionPeriod" AS ENUM ('WEEKLY', 'FORTNIGHTLY', 'MONTHLY');
+CREATE TYPE "CollectionPeriod" AS ENUM ('WEEKLY', 'MONTHLY');
 
 -- CreateEnum
 CREATE TYPE "RentalDueStatus" AS ENUM ('PENDING', 'PARTIALLY_PAID', 'PAID', 'OVERDUE');
@@ -345,9 +345,9 @@ CREATE TABLE "rate_cards" (
     "vehicleCategory" TEXT,
     "vehicleModel" TEXT,
     "rentalType" "RentalType",
+    "collectionPeriod" "CollectionPeriod" NOT NULL DEFAULT 'WEEKLY',
     "dailyRate" DECIMAL(14,4) NOT NULL,
     "weeklyRate" DECIMAL(14,4),
-    "fortnightlyRate" DECIMAL(14,4),
     "monthlyRate" DECIMAL(14,4),
     "securityDeposit" DECIMAL(14,2),
     "isActive" BOOLEAN NOT NULL DEFAULT true,
@@ -371,13 +371,12 @@ CREATE TABLE "rentals" (
     "hubId" TEXT NOT NULL,
     "startDate" TIMESTAMPTZ(3) NOT NULL,
     "endDate" TIMESTAMPTZ(3),
-    "expectedEndDate" TIMESTAMPTZ(3),
     "status" "RentalStatus" NOT NULL DEFAULT 'ACTIVE',
     "statusChangedAt" TIMESTAMPTZ(3),
-    "collectionPeriod" "CollectionPeriod" NOT NULL DEFAULT 'MONTHLY',
+    "rateCardId" TEXT NOT NULL,
+    "collectionPeriod" "CollectionPeriod" NOT NULL DEFAULT 'WEEKLY',
     "dailyRate" DECIMAL(14,4),
     "weeklyRate" DECIMAL(14,4),
-    "fortnightlyRate" DECIMAL(14,4),
     "monthlyRate" DECIMAL(14,4),
     "securityDepositRequired" DECIMAL(14,2),
     "notes" TEXT,
@@ -474,12 +473,12 @@ CREATE TABLE "collections" (
 CREATE TABLE "rental_dues" (
     "id" TEXT NOT NULL,
     "rentalId" TEXT NOT NULL,
-    "periodStart" TIMESTAMPTZ(3) NOT NULL,
-    "periodEnd" TIMESTAMPTZ(3) NOT NULL,
-    "dueDate" TIMESTAMPTZ(3) NOT NULL,
+    "billedThrough" TIMESTAMPTZ(3) NOT NULL,
+    "oldestUnpaidPeriodEnd" TIMESTAMPTZ(3) NOT NULL,
     "amountDue" DECIMAL(14,2) NOT NULL,
     "amountCollected" DECIMAL(14,2) NOT NULL DEFAULT 0,
     "outstandingAmount" DECIMAL(14,2) NOT NULL,
+    "waivers" JSONB,
     "status" "RentalDueStatus" NOT NULL DEFAULT 'PENDING',
     "generatedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -568,7 +567,7 @@ CREATE TABLE "invoices" (
     "dueDate" TIMESTAMPTZ(3) NOT NULL,
     "status" "InvoiceStatus" NOT NULL DEFAULT 'DRAFT',
     "subtotal" DECIMAL(14,2) NOT NULL DEFAULT 0,
-    "discountAmount" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "waiverAmount" DECIMAL(14,2) NOT NULL DEFAULT 0,
     "taxAmount" DECIMAL(14,2) NOT NULL DEFAULT 0,
     "totalAmount" DECIMAL(14,2) NOT NULL DEFAULT 0,
     "notes" TEXT,
@@ -926,6 +925,9 @@ CREATE UNIQUE INDEX "rentals_rentalNumber_key" ON "rentals"("rentalNumber");
 CREATE INDEX "rentals_clientId_status_idx" ON "rentals"("clientId", "status");
 
 -- CreateIndex
+CREATE INDEX "rentals_rateCardId_idx" ON "rentals"("rateCardId");
+
+-- CreateIndex
 CREATE INDEX "rentals_riderId_status_idx" ON "rentals"("riderId", "status");
 
 -- CreateIndex
@@ -983,13 +985,10 @@ CREATE INDEX "collections_riderId_receivedAt_idx" ON "collections"("riderId", "r
 CREATE INDEX "collections_rentalDueId_idx" ON "collections"("rentalDueId");
 
 -- CreateIndex
-CREATE INDEX "rental_dues_rentalId_status_dueDate_idx" ON "rental_dues"("rentalId", "status", "dueDate");
+CREATE UNIQUE INDEX "rental_dues_rentalId_key" ON "rental_dues"("rentalId");
 
 -- CreateIndex
-CREATE INDEX "rental_dues_status_dueDate_idx" ON "rental_dues"("status", "dueDate");
-
--- CreateIndex
-CREATE UNIQUE INDEX "rental_dues_rentalId_periodStart_periodEnd_key" ON "rental_dues"("rentalId", "periodStart", "periodEnd");
+CREATE INDEX "rental_dues_status_oldestUnpaidPeriodEnd_idx" ON "rental_dues"("status", "oldestUnpaidPeriodEnd");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "ledger_entries_reversesEntryId_key" ON "ledger_entries"("reversesEntryId");
@@ -1203,6 +1202,9 @@ ALTER TABLE "rentals" ADD CONSTRAINT "rentals_riderId_fkey" FOREIGN KEY ("riderI
 
 -- AddForeignKey
 ALTER TABLE "rentals" ADD CONSTRAINT "rentals_hubId_fkey" FOREIGN KEY ("hubId") REFERENCES "hubs"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "rentals" ADD CONSTRAINT "rentals_rateCardId_fkey" FOREIGN KEY ("rateCardId") REFERENCES "rate_cards"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "rentals" ADD CONSTRAINT "rentals_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

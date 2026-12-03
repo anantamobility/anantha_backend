@@ -35,7 +35,7 @@ export const payStatementStatusSchema = z.enum([
   "REVERSED",
 ]);
 
-// Only WEEKLY is live. Widen this enum when fortnightly/monthly payouts start;
+// Only WEEKLY is live. Widen this enum when more payout cycles start;
 // the service already steps any CollectionPeriod with periodStartFor.
 export const payoutCycleSchema = z.enum(["WEEKLY"]);
 

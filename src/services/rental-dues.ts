@@ -30,7 +30,6 @@ const rentalDueRentalSelect = {
   collectionPeriod: true,
   dailyRate: true,
   weeklyRate: true,
-  fortnightlyRate: true,
   monthlyRate: true,
 } as const;
 
@@ -51,13 +50,11 @@ export const rentalDueSelect = {
 function ratesOf(rental: {
   dailyRate: Prisma.Decimal | null;
   weeklyRate: Prisma.Decimal | null;
-  fortnightlyRate: Prisma.Decimal | null;
   monthlyRate: Prisma.Decimal | null;
 }) {
   return {
     dailyRate: rental.dailyRate,
     weeklyRate: rental.weeklyRate,
-    fortnightlyRate: rental.fortnightlyRate,
     monthlyRate: rental.monthlyRate,
   };
 }

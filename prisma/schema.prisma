@@ -41,15 +41,12 @@ enum B2BRiderMgmt {
 //how often this client is billed, per the signed agreement
 enum BillingFrequency {
   WEEKLY
-  FORTNIGHTLY //14 days
   MONTHLY
 }
 
-// Collection period is intentionally separate from BillingFrequency. A rental
-// may be billed daily but collected every 14 days, for example.
+// Collection period is intentionally separate from BillingFrequency.
 enum CollectionPeriod {
   WEEKLY
-  FORTNIGHTLY //14 days
   MONTHLY
 }
 
@@ -659,10 +656,10 @@ model RateCard {
   vehicleCategory String?
   vehicleModel    String?
   rentalType      RentalType?
+  collectionPeriod CollectionPeriod @default(WEEKLY)
 
   dailyRate       Decimal     @db.Decimal(14, 4)
   weeklyRate      Decimal?    @db.Decimal(14, 4)
-  fortnightlyRate Decimal?    @db.Decimal(14, 4)
   monthlyRate     Decimal?    @db.Decimal(14, 4)
   securityDeposit Decimal?    @db.Decimal(14, 2)
 
@@ -671,6 +668,8 @@ model RateCard {
   createdAt       DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime    @updatedAt @db.Timestamptz(3)
   deletedAt       DateTime?   @db.Timestamptz(3)
+
+  rentals         Rental[]
 
   @@index([vehicleCategory])
   @@index([rentalType])
@@ -697,10 +696,11 @@ model Rental {
   status                  RentalStatus     @default(ACTIVE)
   statusChangedAt         DateTime?        @db.Timestamptz(3)
   // agreementRef            String?
-  collectionPeriod        CollectionPeriod @default(MONTHLY)
+  rateCardId              String
+  rateCard                RateCard         @relation(fields: [rateCardId], references: [id], onDelete: Restrict)
+  collectionPeriod        CollectionPeriod @default(WEEKLY)
   dailyRate               Decimal?         @db.Decimal(14, 4)
   weeklyRate              Decimal?         @db.Decimal(14, 4)
-  fortnightlyRate         Decimal?         @db.Decimal(14, 4)
   monthlyRate             Decimal?         @db.Decimal(14, 4)
   securityDepositRequired Decimal?         @db.Decimal(14, 2)
 
@@ -729,6 +729,7 @@ model Rental {
   replacementAssignmentsAsReplacement ReplacementAssignment[] @relation("ReplacementRental")
 
   @@index([clientId, status])
+  @@index([rateCardId])
   @@index([riderId, status])
   @@index([hubId])
   @@index([startDate, endDate])

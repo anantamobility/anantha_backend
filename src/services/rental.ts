@@ -1,9 +1,8 @@
-import { v4 as uuidv4 } from "uuid";
+import { v7 as uuidv7 } from "uuid";
 import { Prisma } from "../generated/prisma/client.js";
 import prisma from "../database/prismaClient.js";
 import { AppError } from "../utils/errors.js";
 import { logAudit, type AuditActor } from "../utils/log.js";
-import { resolveRentalPricing } from "./rental-pricing.js";
 import {
   getDepositBalanceByRental,
   getOrCreateDepositForRental,
@@ -66,6 +65,7 @@ export const rentalListSelect = {
   clientId: true,
   riderId: true,
   hubId: true,
+  rateCardId: true,
   startDate: true,
   endDate: true,
   status: true,
@@ -73,7 +73,6 @@ export const rentalListSelect = {
   collectionPeriod: true,
   dailyRate: true,
   weeklyRate: true,
-  fortnightlyRate: true,
   monthlyRate: true,
   securityDepositRequired: true,
   notes: true,
@@ -92,6 +91,7 @@ export const rentalDetailSelect = {
   ...rentalListSelect,
   createdById: true,
   closedById: true,
+  rateCard: { select: { id: true, code: true, name: true } },
   assignments: {
     where: { status: "ACTIVE" },
     select: {
@@ -126,7 +126,7 @@ const assignmentSelect = {
 } as const;
 
 function generateRentalNumber() {
-  return `RN-${uuidv4().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
+  return `RN-${uuidv7().replace(/-/g, "").slice(0, 20).toUpperCase()}`;
 }
 
 function isClosedStatus(status: string) {
@@ -381,8 +381,6 @@ export async function createRental(
   actor: AuditActor
 ) {
   try {
-    const pricing = resolveRentalPricing(input.manualPricing);
-
     return await prisma.$transaction(async (tx) => {
       await assertClient(tx, input.clientId);
 
@@ -398,6 +396,37 @@ export async function createRental(
 
       if (input.hubId) await assertHub(tx, input.hubId);
 
+      await tx.$queryRaw`SELECT id FROM rate_cards WHERE id = ${input.rateCardId} FOR UPDATE`;
+
+      const rateCard = await tx.rateCard.findUnique({
+        where: { id: input.rateCardId },
+        select: {
+          id: true,
+          code: true,
+          isActive: true,
+          deletedAt: true,
+          rentalType: true,
+          collectionPeriod: true,
+          dailyRate: true,
+          weeklyRate: true,
+          monthlyRate: true,
+          securityDeposit: true,
+        },
+      });
+
+      if (!rateCard || rateCard.deletedAt) {
+        throw new AppError("Ratecard not found", 404);
+      }
+      if (!rateCard.isActive) {
+        throw new AppError("Ratecard is inactive and cannot be used", 409);
+      }
+      if (rateCard.rentalType && rateCard.rentalType !== input.rentalType) {
+        throw new AppError(
+          "Ratecard rental type does not match the rental type",
+          409
+        );
+      }
+
       const data: Prisma.RentalUncheckedCreateInput = {
         rentalNumber: generateRentalNumber(),
         rentalType: input.rentalType,
@@ -406,15 +435,16 @@ export async function createRental(
         clientId: input.clientId,
         riderId: input.riderId ?? null,
         hubId: input.hubId,
+        rateCardId: rateCard.id,
         startDate: input.startDate,
         status: "ACTIVE",
         activatedAt: new Date(),
-        collectionPeriod: input.collectionPeriod,
-        dailyRate: pricing.rates.dailyRate,
-        weeklyRate: pricing.rates.weeklyRate,
-        fortnightlyRate: pricing.rates.fortnightlyRate,
-        monthlyRate: pricing.rates.monthlyRate,
-        securityDepositRequired: input.securityDepositAmount,
+        collectionPeriod: rateCard.collectionPeriod,
+        dailyRate: rateCard.dailyRate,
+        weeklyRate: rateCard.weeklyRate,
+        monthlyRate: rateCard.monthlyRate,
+        securityDepositRequired:
+          rateCard.securityDeposit ?? new Prisma.Decimal(0),
         createdById: actor.userId,
         notes: input.notes ?? null,
       };
@@ -424,7 +454,7 @@ export async function createRental(
         select: rentalDetailSelect,
       });
 
-      if (toDecimal(input.securityDepositAmount).gt(0)) {
+      if (toDecimal(rateCard.securityDeposit).gt(0)) {
         await getOrCreateDepositForRental(tx, rental.id);
       }
 

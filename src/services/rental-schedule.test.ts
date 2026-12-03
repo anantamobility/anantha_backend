@@ -34,19 +34,6 @@ describe("buildDuePeriods", () => {
     ]);
   });
 
-  it("tiles fortnightly periods in 14-day steps", () => {
-    const periods = buildDuePeriods({
-      startDate: START,
-      period: "FORTNIGHTLY",
-      throughDate: d("2026-11-30T00:00:00Z"),
-    });
-
-    expect(spans(periods)).toEqual([
-      "2026-11-01T00:00:00.000Z..2026-11-15T00:00:00.000Z",
-      "2026-11-15T00:00:00.000Z..2026-11-29T00:00:00.000Z",
-    ]);
-  });
-
   it("includes a period whose end equals throughDate, excludes one millisecond later", () => {
     const onBoundary = buildDuePeriods({
       startDate: START,
@@ -141,7 +128,6 @@ describe("calculateDueAmount", () => {
   const rates = {
     dailyRate: "200",
     weeklyRate: "1200",
-    fortnightlyRate: "5000",
     monthlyRate: "3000",
   };
 
@@ -178,24 +164,6 @@ describe("calculateDueAmount", () => {
     expect(amount.toFixed(2)).toBe("1400.00");
   });
 
-  it("charges the fortnightly rate only for a full 14-day period", () => {
-    const full = calculateDueAmount({
-      period: "FORTNIGHTLY",
-      periodStart: d("2026-11-01T00:00:00Z"),
-      periodEnd: d("2026-11-15T00:00:00Z"),
-      rates,
-    });
-    const short = calculateDueAmount({
-      period: "FORTNIGHTLY",
-      periodStart: d("2026-11-01T00:00:00Z"),
-      periodEnd: d("2026-11-08T00:00:00Z"),
-      rates,
-    });
-
-    expect(full.toFixed(2)).toBe("5000.00");
-    expect(short.toFixed(2)).toBe("1400.00");
-  });
-
   it("charges the monthly rate only for a full calendar month", () => {
     const full = calculateDueAmount({
       period: "MONTHLY",
@@ -230,7 +198,6 @@ describe("buildRentalDueView", () => {
   const rates = {
     dailyRate: "200",
     weeklyRate: "1200",
-    fortnightlyRate: "5000",
     monthlyRate: "3000",
   };
 
@@ -312,7 +279,6 @@ describe("buildRentalDueView waivers", () => {
   const rates = {
     dailyRate: "200",
     weeklyRate: "1200",
-    fortnightlyRate: "5000",
     monthlyRate: "3000",
   };
 
