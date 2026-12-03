@@ -99,8 +99,27 @@ afterAll(async () => {
         select: { id: true },
       });
       const depositIds = deposits.map((deposit) => deposit.id);
+      const depositEntries = await tx.depositLedger.findMany({
+        where: { depositId: { in: depositIds } },
+        select: { collectionId: true },
+      });
+      const depositCollectionIds = depositEntries
+        .map((entry) => entry.collectionId)
+        .filter((id): id is string => Boolean(id));
       await tx.depositLedger.deleteMany({
         where: { depositId: { in: depositIds } },
+      });
+      await tx.collection.deleteMany({
+        where: { id: { in: depositCollectionIds } },
+      });
+      await tx.auditLog.deleteMany({
+        where: {
+          resource: "Collection",
+          resourceId: { in: depositCollectionIds },
+        },
+      });
+      await tx.auditLog.deleteMany({
+        where: { resource: "Deposit", resourceId: { in: depositIds } },
       });
       await tx.deposit.deleteMany({ where: { id: { in: depositIds } } });
 
@@ -364,5 +383,41 @@ describe("rental dues + collections", () => {
     // 4 weekly periods plus the partial billed at close.
     expect(rentCharged).toBe(5);
     expect(collections).toBe(2);
+  });
+
+  it("records a deposit refund with a retained deduction", async () => {
+    const received = await request(app)
+      .post(`/rentals/${rentalId}/deposit/receive`)
+      .set("authorization", `Bearer ${token}`)
+      .set("idempotency-key", `smoke-deposit-receive-${rentalId}`)
+      .send({ amount: "2000", paymentMethod: "CASH" });
+
+    expect(received.status, received.text).toBe(201);
+
+    const refunded = await request(app)
+      .post(`/rentals/${rentalId}/deposit/refund`)
+      .set("authorization", `Bearer ${token}`)
+      .set("idempotency-key", `smoke-deposit-refund-${rentalId}`)
+      .send({
+        amount: "1500",
+        deduction: { amount: "500", reason: "vehicle damage" },
+      });
+
+    expect(refunded.status, refunded.text).toBe(201);
+    expect(money(refunded.body.data.balance)).toBe("0.00");
+    expect(money(refunded.body.data.deduction.amount)).toBe("500.00");
+    expect(refunded.body.data.transaction.type).toBe("REFUND");
+    expect(refunded.body.data.deposit.status).toBe("REFUNDED");
+
+    const ledger = await request(app)
+      .get(`/deposits/${refunded.body.data.deposit.id}/ledger`)
+      .set("authorization", `Bearer ${token}`);
+
+    expect(ledger.status, ledger.text).toBe(200);
+    const types = (ledger.body.data.transactions as { type: string }[]).map(
+      (transaction) => transaction.type
+    );
+    expect(types.filter((type) => type === "REFUND")).toHaveLength(1);
+    expect(types.filter((type) => type === "DEDUCTION")).toHaveLength(1);
   });
 });

@@ -136,7 +136,7 @@ export async function recordDepositLedgerEntry(
   tx: Tx,
   input: {
     rentalId: string;
-    type: "RECEIPT" | "REFUND";
+    type: "RECEIPT" | "REFUND" | "DEDUCTION";
     direction: "CREDIT" | "DEBIT";
     amount: Prisma.Decimal;
     paymentMethod?: PaymentMethod;
@@ -235,7 +235,9 @@ export async function recordDepositLedgerEntry(
     action:
       input.type === "RECEIPT"
         ? "DEPOSIT_RECEIPT"
-        : "DEPOSIT_REFUND",
+        : input.type === "REFUND"
+          ? "DEPOSIT_REFUND"
+          : "DEPOSIT_DEDUCTION",
     resource: "Deposit",
     resourceId: deposit.id,
     newData: {
@@ -294,8 +296,19 @@ export async function refundDeposit(
   actor: AuditActor
 ) {
   try {
-    return await prisma.$transaction(async (tx) =>
-      recordDepositLedgerEntry(tx, {
+    return await prisma.$transaction(async (tx) => {
+      const deduction = input.deduction
+        ? await recordDepositLedgerEntry(tx, {
+            rentalId,
+            type: "DEDUCTION",
+            direction: "DEBIT",
+            amount: new Prisma.Decimal(input.deduction.amount),
+            reason: input.deduction.reason,
+            actor,
+          })
+        : null;
+
+      const refund = await recordDepositLedgerEntry(tx, {
         rentalId,
         type: "REFUND",
         direction: "DEBIT",
@@ -303,8 +316,10 @@ export async function refundDeposit(
         reference: input.reference ?? null,
         reason: input.reason ?? null,
         actor,
-      })
-    );
+      });
+
+      return { ...refund, deduction: deduction?.transaction ?? null };
+    });
   } catch (err) {
     throw AppError.fromPrisma(err, "This deposit transaction already exists") ?? err;
   }

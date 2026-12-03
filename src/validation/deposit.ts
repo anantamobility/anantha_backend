@@ -33,11 +33,19 @@ export const receiveDepositSchema = z
   })
   .strict();
 
+const depositDeductionSchema = z
+  .object({
+    amount: moneySchema(2, "deduction amount"),
+    reason: z.string().trim().min(1).max(500),
+  })
+  .strict();
+
 export const refundDepositSchema = z
   .object({
     amount: moneySchema(2, "amount"),
     reference: z.string().trim().min(1).max(200).nullable().optional(),
     reason: z.string().trim().min(1).max(500).nullable().optional(),
+    deduction: depositDeductionSchema.nullable().optional(),
   })
   .strict();
 
