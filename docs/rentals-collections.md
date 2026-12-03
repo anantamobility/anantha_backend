@@ -106,7 +106,7 @@ npx tsx src/database/seed.ts
 - `EVERY_15_DAYS` advances by 15 UTC days.
 - `MONTHLY` advances by UTC calendar month.
 - A due is generated when its period start is on or before the requested `throughDate`.
-- `dueDate` equals `periodStart`.
+- `oldestUnpaidPeriodEnd` is the end of the first period with outstanding; when all is paid it stays at `billedThrough`.
 - Full periods use `weeklyRate`, `fortnightlyRate` or `monthlyRate` when available. Partial periods fall back to `dailyRate * actual days in period`.
 - Due statuses: `PENDING`, `PARTIALLY_PAID`, `PAID`, `OVERDUE`.
 - Dues are unique by `(rentalId, periodStart, periodEnd)`; generation is idempotent.
@@ -166,7 +166,7 @@ All routes require a bearer token.
 
 `GET /collections` supports `page`, `limit`, `search`, `rentalId`, `clientId`, `riderId`, `status`, `paymentMethod`, `from`, `to`, `sortBy` (`receivedAt`, `amount`, `status`, `createdAt`, `updatedAt`) and `sortOrder`.
 
-`GET /rentals/:id/dues` supports `page`, `limit`, `status`, `sortBy` (`dueDate`, `periodStart`, `periodEnd`, `status`, `createdAt`) and `sortOrder`.
+`GET /rentals/:id/dues` returns `{ rentalDue, periods }` for the single due. No pagination.
 
 `GET /rentals/:id/collections` supports `page`, `limit`, `status`, `sortBy` and `sortOrder`.
 

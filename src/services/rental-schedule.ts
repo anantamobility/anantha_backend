@@ -96,7 +96,7 @@ export function buildRentalDueView(input: {
   waiverAmount: Prisma.Decimal;
   outstanding: Prisma.Decimal;
   status: "PENDING" | "PARTIALLY_PAID" | "PAID" | "OVERDUE";
-  dueDate: Date;
+  oldestUnpaidPeriodEnd: Date;
 } {
   const periods = buildDuePeriods({
     startDate: input.rentalStartDate,
@@ -116,8 +116,8 @@ export function buildRentalDueView(input: {
   let amountDue = new Prisma.Decimal(0);
   let waiverTotal = new Prisma.Decimal(0);
   let outstanding = new Prisma.Decimal(0);
-  let dueDate = input.billedThrough;
-  let dueDateSet = false;
+  let oldestUnpaidPeriodEnd = input.billedThrough;
+  let oldestUnpaidPeriodEndSet = false;
 
   const views = periods.map((period) => {
     const grossAmount = calculateDueAmount({
@@ -140,9 +140,9 @@ export function buildRentalDueView(input: {
     amountDue = amountDue.add(amount);
     waiverTotal = waiverTotal.add(waiverAmount);
     outstanding = outstanding.add(periodOutstanding);
-    if (!dueDateSet && periodOutstanding.gt(0)) {
-      dueDate = period.periodEnd;
-      dueDateSet = true;
+    if (!oldestUnpaidPeriodEndSet && periodOutstanding.gt(0)) {
+      oldestUnpaidPeriodEnd = period.periodEnd;
+      oldestUnpaidPeriodEndSet = true;
     }
 
     return {
@@ -170,10 +170,10 @@ export function buildRentalDueView(input: {
     status: deriveDueStatus({
       amountCollected: input.amountCollected,
       outstandingAmount: outstanding,
-      dueDate,
+      dueDate: oldestUnpaidPeriodEnd,
       now: input.now,
     }),
-    dueDate,
+    oldestUnpaidPeriodEnd,
   };
 }
 

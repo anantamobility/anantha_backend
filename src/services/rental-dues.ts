@@ -38,7 +38,7 @@ export const rentalDueSelect = {
   id: true,
   rentalId: true,
   billedThrough: true,
-  dueDate: true,
+  oldestUnpaidPeriodEnd: true,
   amountDue: true,
   amountCollected: true,
   outstandingAmount: true,
@@ -155,7 +155,7 @@ export async function generateRentalDues(
     create: {
       rentalId: rental.id,
       billedThrough: new Date(cutoffMs),
-      dueDate: view.dueDate,
+      oldestUnpaidPeriodEnd: view.oldestUnpaidPeriodEnd,
       amountDue: view.amountDue,
       amountCollected,
       outstandingAmount: view.outstanding,
@@ -163,7 +163,7 @@ export async function generateRentalDues(
     },
     update: {
       billedThrough: new Date(cutoffMs),
-      dueDate: view.dueDate,
+      oldestUnpaidPeriodEnd: view.oldestUnpaidPeriodEnd,
       amountDue: view.amountDue,
       outstandingAmount: view.outstanding,
       status: view.status,
@@ -259,7 +259,7 @@ export async function getRentalDue(rentalId: string) {
     rentalDue: {
       ...dueRow,
       status: view.status,
-      dueDate: view.dueDate,
+      oldestUnpaidPeriodEnd: view.oldestUnpaidPeriodEnd,
       waiverAmount: view.waiverAmount,
     },
     periods: view.periods,
@@ -395,7 +395,7 @@ export async function setRentalDueWaiver(
           amountDue: view.amountDue,
           outstandingAmount: view.outstanding,
           status: view.status,
-          dueDate: view.dueDate,
+          oldestUnpaidPeriodEnd: view.oldestUnpaidPeriodEnd,
         },
         select: { id: true },
       });

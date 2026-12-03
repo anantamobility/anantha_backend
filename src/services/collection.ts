@@ -30,7 +30,7 @@ export const collectionSelect = {
   createdAt: true,
   updatedAt: true,
   rentalDue: {
-    select: { id: true, rentalId: true, billedThrough: true, dueDate: true },
+    select: { id: true, rentalId: true, billedThrough: true, oldestUnpaidPeriodEnd: true },
   },
 } as const;
 
@@ -52,7 +52,7 @@ async function assertCollectibleDue(tx: Tx, rentalDueId: string) {
       outstandingAmount: true,
       waivers: true,
       billedThrough: true,
-      dueDate: true,
+      oldestUnpaidPeriodEnd: true,
       rental: {
         select: {
           id: true,
@@ -138,7 +138,7 @@ async function applyCollectionToDue(
       amountCollected: { increment: amount },
       outstandingAmount: { decrement: amount },
       status: view.status,
-      dueDate: view.dueDate,
+      oldestUnpaidPeriodEnd: view.oldestUnpaidPeriodEnd,
     },
   });
 

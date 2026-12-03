@@ -866,7 +866,7 @@ model RentalDue {
   rentalId          String          @unique
   rental            Rental          @relation(fields: [rentalId], references: [id], onDelete: Restrict)
   billedThrough     DateTime        @db.Timestamptz(3) // last billed periodEnd; partial on close
-  dueDate           DateTime        @db.Timestamptz(3) // end of the first period with outstanding
+  oldestUnpaidPeriodEnd DateTime    @db.Timestamptz(3) // end of the first period with outstanding; billedThrough when none
   amountDue         Decimal         @db.Decimal(14, 2)
   amountCollected   Decimal         @default(0) @db.Decimal(14, 2)
   outstandingAmount Decimal         @db.Decimal(14, 2) //amount to be collected
@@ -878,7 +878,7 @@ model RentalDue {
 
   collections Collection[]
 
-  @@index([status, dueDate])
+  @@index([status, oldestUnpaidPeriodEnd])
   @@map("rental_dues")
 }
 

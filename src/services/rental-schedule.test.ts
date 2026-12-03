@@ -275,7 +275,7 @@ describe("buildRentalDueView", () => {
       "PARTIALLY_PAID",
     ]);
     expect(view.outstanding.toFixed(2)).toBe("900.00");
-    expect(view.dueDate.toISOString()).toBe("2026-11-15T00:00:00.000Z");
+    expect(view.oldestUnpaidPeriodEnd.toISOString()).toBe("2026-11-15T00:00:00.000Z");
   });
 
   it("marks the due OVERDUE when the first unpaid period has ended", () => {
@@ -289,7 +289,7 @@ describe("buildRentalDueView", () => {
     });
 
     expect(view.status).toBe("OVERDUE");
-    expect(view.dueDate.toISOString()).toBe("2026-11-08T00:00:00.000Z");
+    expect(view.oldestUnpaidPeriodEnd.toISOString()).toBe("2026-11-08T00:00:00.000Z");
   });
 
   it("is PAID when the collection covers every period", () => {
@@ -304,7 +304,7 @@ describe("buildRentalDueView", () => {
 
     expect(view.outstanding.toFixed(2)).toBe("0.00");
     expect(view.status).toBe("PAID");
-    expect(view.dueDate.toISOString()).toBe("2026-11-15T00:00:00.000Z");
+    expect(view.oldestUnpaidPeriodEnd.toISOString()).toBe("2026-11-15T00:00:00.000Z");
   });
 });
 

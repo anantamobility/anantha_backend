@@ -241,13 +241,13 @@ export async function generatePayStatement(
             status: { in: [...COLLECTIBLE_RENTAL_STATUSES] },
           },
         },
-        orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+        orderBy: [{ oldestUnpaidPeriodEnd: "asc" }, { createdAt: "asc" }, { id: "asc" }],
         select: {
           id: true,
           rentalId: true,
           amountCollected: true,
           outstandingAmount: true,
-          dueDate: true,
+          oldestUnpaidPeriodEnd: true,
           billedThrough: true,
           waivers: true,
           rental: {
@@ -301,7 +301,7 @@ export async function generatePayStatement(
             amountCollected: { increment: applied },
             outstandingAmount: { decrement: applied },
             status: view.status,
-            dueDate: view.dueDate,
+            oldestUnpaidPeriodEnd: view.oldestUnpaidPeriodEnd,
           },
         });
 
