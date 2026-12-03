@@ -53,13 +53,26 @@ export async function deploymentOut(input: DeployOutInput, actor: AuditActor) {
         );
       }
 
+      await tx.$queryRaw`SELECT id FROM vehicles WHERE id = ${input.vehicleId} FOR UPDATE`;
+
       const vehicle = await tx.vehicle.findUnique({
         where: { id: input.vehicleId },
-        select: { id: true, registrationNumber: true, deletedAt: true },
+        select: {
+          id: true,
+          registrationNumber: true,
+          status: true,
+          deletedAt: true,
+        },
       });
 
       if (!vehicle || vehicle.deletedAt) {
         throw new AppError("Vehicle not found", 404);
+      }
+      if (vehicle.status !== "IDLE") {
+        throw new AppError(
+          `Vehicle is not available for deployment (current status: ${vehicle.status})`,
+          409
+        );
       }
 
       const deployment = await tx.vehicleDeployment.create({
@@ -120,7 +133,9 @@ export async function deploymentIn(
           vehicleId: true,
           startDate: true,
           status: true,
-          vehicle: { select: { id: true, registrationNumber: true } },
+          vehicle: {
+            select: { id: true, registrationNumber: true, status: true },
+          },
         },
       });
 
@@ -139,16 +154,27 @@ export async function deploymentIn(
         throw new AppError("endDate cannot be before the deployment start date", 400);
       }
 
-      let returnStatus = input.vehicleReturnStatus;
-      if (!returnStatus) {
-        const openServices = await tx.service.count({
-          where: {
-            vehicleId: deployment.vehicleId,
-            status: { notIn: ["COMPLETED", "CANCELLED"] },
-          },
-        });
-        returnStatus = openServices > 0 ? "IN_SERVICE" : "IDLE";
+      await tx.$queryRaw`SELECT id FROM vehicles WHERE id = ${deployment.vehicleId} FOR UPDATE`;
+
+      const vehicle = await tx.vehicle.findUnique({
+        where: { id: deployment.vehicleId },
+        select: { status: true },
+      });
+
+      if (!vehicle || vehicle.status !== "DEPLOYED") {
+        throw new AppError(
+          `Vehicle is not deployed (current status: ${vehicle?.status ?? "UNKNOWN"})`,
+          409
+        );
       }
+
+      const openServices = await tx.service.count({
+        where: {
+          vehicleId: deployment.vehicleId,
+          status: { notIn: ["COMPLETED", "CANCELLED"] },
+        },
+      });
+      const returnStatus = openServices > 0 ? "IN_SERVICE" : "IDLE";
 
       const updated = await tx.vehicleDeployment.update({
         where: { id: deployment.id },

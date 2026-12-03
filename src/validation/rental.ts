@@ -15,12 +15,6 @@ export const rentalStatusSchema = z.enum([
   "TERMINATED",
   "CANCELLED",
 ]);
-export const vehicleStatusOnReturnSchema = z.enum([
-  "IDLE",
-  "IN_SERVICE",
-  "UNDER_REPAIR",
-  "OUT_OF_SERVICE",
-]);
 
 const decimalString = z
   .union([z.string(), z.number()])

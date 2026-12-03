@@ -178,6 +178,15 @@ describe("rental dues + collections", () => {
     expect(rentalId).toBeTruthy();
   });
 
+  it("does not deploy out a vehicle that is already deployed", async () => {
+    const res = await request(app)
+      .post("/deployments/deploy-out")
+      .set("authorization", `Bearer ${token}`)
+      .send({ rentalId, vehicleId, outHubId: hubId });
+
+    expect(res.status, res.text).toBe(409);
+  });
+
   it("generates one due holding four weekly periods", async () => {
     const res = await request(app)
       .post(`/rentals/${rentalId}/dues/generate`)
@@ -322,6 +331,21 @@ describe("rental dues + collections", () => {
       .patch(`/rentals/${rentalId}/close`)
       .set("authorization", `Bearer ${token}`)
       .send({ endDate: dateOnly(-1) });
+
+    expect(res.status, res.text).toBe(400);
+  });
+
+  it("rejects a caller-supplied vehicle return status", async () => {
+    const deployment = await prisma.vehicleDeployment.findFirst({
+      where: { rentalId, status: "ACTIVE" },
+      select: { id: true },
+    });
+    expect(deployment, "rental has no active deployment").toBeTruthy();
+
+    const res = await request(app)
+      .post(`/deployments/${deployment!.id}/deploy-in`)
+      .set("authorization", `Bearer ${token}`)
+      .send({ inHubId: hubId, vehicleReturnStatus: "IDLE" });
 
     expect(res.status, res.text).toBe(400);
   });

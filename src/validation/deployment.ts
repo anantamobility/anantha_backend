@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { paginationQuerySchema, searchQuerySchema } from "./common.js";
-import { vehicleStatusOnReturnSchema } from "./rental.js";
 
 const assignmentStatusSchema = z.enum([
   "ACTIVE",
@@ -24,7 +23,6 @@ export const deployInSchema = z
   .object({
     inHubId: z.string().uuid("inHubId must be a valid UUID"),
     endOdometer: z.number().int().min(0).optional(),
-    vehicleReturnStatus: vehicleStatusOnReturnSchema.optional(),
   })
   .strict();
 
