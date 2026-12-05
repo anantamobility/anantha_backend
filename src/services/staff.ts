@@ -15,6 +15,8 @@ export const staffUserSelect = {
   id: true,
   email: true,
   phoneNumber: true,
+  status: true,
+  role: { select: { id: true, name: true } },
 } as const;
 
 async function assertHubExists(
