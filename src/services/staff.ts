@@ -1,5 +1,5 @@
 import prisma from "../database/prismaClient.js";
-import type { Prisma } from "../generated/prisma/client.js";
+import type { AccountStatus, Prisma } from "../generated/prisma/client.js";
 import { AppError } from "../utils/errors.js";
 import { logAudit, type AuditActor } from "../utils/log.js";
 import { createUserRecord, resolveRole } from "./user.js";
@@ -16,8 +16,21 @@ export const staffUserSelect = {
   email: true,
   phoneNumber: true,
   status: true,
+  statusChangedAt: true,
   role: { select: { id: true, name: true } },
 } as const;
+
+function withStaffStatus<
+  T extends { user: { status: AccountStatus; statusChangedAt: Date | null } },
+>(staff: T) {
+  const { user, ...rest } = staff;
+  return {
+    ...rest,
+    status: user.status,
+    statusChangedAt: user.statusChangedAt,
+    user,
+  };
+}
 
 async function assertHubExists(
   tx: Prisma.TransactionClient,
@@ -46,6 +59,7 @@ export async function createStaff(input: CreateStaffInput, actor: AuditActor) {
         phoneNumber: input.phoneNumber,
         email: input.email,
         roleId: role.id,
+        status: input.status ?? "ACTIVE",
       });
 
       const data: Prisma.StaffUncheckedCreateInput = {
@@ -57,7 +71,6 @@ export async function createStaff(input: CreateStaffInput, actor: AuditActor) {
         employeeCode: input.employeeCode ?? (await generateEmployeeId(tx)),
         hubId: input.hubId ?? null,
         jobTitle: input.jobTitle ?? null,
-        status: input.status ?? "ACTIVE",
         alternatePhone: input.alternatePhone ?? null,
         emergencyContactName: input.emergencyContactName ?? null,
         emergencyContactPhone: input.emergencyContactPhone ?? null,
@@ -100,7 +113,7 @@ export async function createStaff(input: CreateStaffInput, actor: AuditActor) {
         throwOnError: true,
       });
 
-      return staff;
+      return withStaffStatus(staff);
     });
   } catch (err) {
     throw AppError.fromPrisma(
@@ -114,7 +127,7 @@ export async function listStaff(query: ListStaffQuery) {
   const { page, limit, search, hubId, status } = query;
 
   const where: Prisma.StaffWhereInput = { deletedAt: null };
-  if (status) where.status = status;
+  if (status) where.user = { status };
   if (hubId) where.hubId = hubId;
   if (search) {
     where.OR = [
@@ -137,7 +150,7 @@ export async function listStaff(query: ListStaffQuery) {
   ]);
 
   return {
-    staff,
+    staff: staff.map(withStaffStatus),
     pagination: {
       page,
       limit,
@@ -157,7 +170,7 @@ export async function getStaffById(id: string) {
     throw new AppError("Staff not found", 404);
   }
 
-  return staff;
+  return withStaffStatus(staff);
 }
 
 export async function updateStaff(
@@ -189,7 +202,6 @@ export async function updateStaff(
       }
       if (input.hubId !== undefined) data.hubId = input.hubId;
       if (input.jobTitle !== undefined) data.jobTitle = input.jobTitle;
-      if (input.status !== undefined) data.status = input.status;
       if (input.alternatePhone !== undefined) {
         data.alternatePhone = input.alternatePhone;
       }
@@ -237,6 +249,13 @@ export async function updateStaff(
       const address = addressInput(input.address);
       if (address !== undefined) data.address = address;
 
+      if (input.status !== undefined && input.status !== existing.user.status) {
+        await tx.user.update({
+          where: { id: existing.userId },
+          data: { status: input.status, statusChangedAt: new Date() },
+        });
+      }
+
       const staff = await tx.staff.update({
         where: { id },
         data,
@@ -258,7 +277,7 @@ export async function updateStaff(
         throwOnError: true,
       });
 
-      return staff;
+      return withStaffStatus(staff);
     });
   } catch (err) {
     throw AppError.fromPrisma(
@@ -299,7 +318,7 @@ export async function deleteStaff(id: string, actor: AuditActor) {
         throwOnError: true,
       });
 
-      return staff;
+      return withStaffStatus(staff);
     });
   } catch (err) {
     throw AppError.fromPrisma(err, "Staff could not be deleted") ?? err;

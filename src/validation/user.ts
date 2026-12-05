@@ -6,6 +6,8 @@ export const accountStatusSchema = z.enum([
   "ONBOARDING",
   "ACTIVE",
   "SUSPENDED",
+  "INACTIVE",
+  "TERMINATED",
 ]);
 
 export const phoneSchema = z

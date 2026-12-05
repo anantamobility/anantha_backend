@@ -167,20 +167,20 @@ async function assertRider(
     select: {
       id: true,
       clientId: true,
-      status: true,
       rentalType: true,
       b2cMode: true,
       b2bRiderMgmt: true,
       deletedAt: true,
+      user: { select: { status: true } },
     },
   });
 
   if (!rider || rider.deletedAt) {
     throw new AppError("Rider not found", 404);
   }
-  if (rider.status !== "ACTIVE") {
+  if (rider.user.status !== "ACTIVE") {
     throw new AppError(
-      `Rider must be ACTIVE to be used in a rental (current status: ${rider.status})`,
+      `Rider must be ACTIVE to be used in a rental (current status: ${rider.user.status})`,
       409
     );
   }

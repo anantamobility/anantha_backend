@@ -1,5 +1,5 @@
 -- CreateEnum
-CREATE TYPE "AccountStatus" AS ENUM ('ONBOARDING', 'ACTIVE', 'SUSPENDED');
+CREATE TYPE "AccountStatus" AS ENUM ('ONBOARDING', 'ACTIVE', 'SUSPENDED', 'INACTIVE', 'TERMINATED');
 
 -- CreateEnum
 CREATE TYPE "Gender" AS ENUM ('MALE', 'FEMALE', 'OTHER', 'PREFER_NOT_TO_SAY');
@@ -32,16 +32,10 @@ CREATE TYPE "AssignmentStatus" AS ENUM ('ACTIVE', 'COMPLETED', 'TRANSFERRED', 'C
 CREATE TYPE "VehicleStatus" AS ENUM ('IDLE', 'DEPLOYED', 'IN_SERVICE', 'UNDER_REPAIR', 'OUT_OF_SERVICE', 'RETIRED');
 
 -- CreateEnum
-CREATE TYPE "RiderStatus" AS ENUM ('ONBOARDING', 'ACTIVE', 'SUSPENDED', 'INACTIVE', 'TERMINATED');
-
--- CreateEnum
 CREATE TYPE "EmploymentType" AS ENUM ('INTERN', 'TRAINEE', 'FULL_TIME', 'PART_TIME', 'CONSULTANT');
 
 -- CreateEnum
 CREATE TYPE "WorkMode" AS ENUM ('REMOTE', 'ONSITE', 'HYBRID');
-
--- CreateEnum
-CREATE TYPE "StaffStatus" AS ENUM ('ACTIVE', 'INACTIVE', 'SUSPENDED');
 
 -- CreateEnum
 CREATE TYPE "DepositPayerType" AS ENUM ('CLIENT', 'RIDER');
@@ -128,6 +122,7 @@ CREATE TABLE "users" (
     "phoneNumber" TEXT NOT NULL,
     "passwordHash" TEXT NOT NULL,
     "status" "AccountStatus" NOT NULL DEFAULT 'ONBOARDING',
+    "statusChangedAt" TIMESTAMPTZ(3),
     "lastLoginAt" TIMESTAMPTZ(3),
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMPTZ(3) NOT NULL,
@@ -168,8 +163,6 @@ CREATE TABLE "staff" (
     "bankHolderName" TEXT,
     "hubId" TEXT,
     "jobTitle" TEXT,
-    "status" "StaffStatus" NOT NULL DEFAULT 'ACTIVE',
-    "statusChangedAt" TIMESTAMPTZ(3),
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMPTZ(3) NOT NULL,
     "deletedAt" TIMESTAMPTZ(3),
@@ -207,9 +200,7 @@ CREATE TABLE "riders" (
     "b2bRiderMgmt" "B2BRiderMgmt",
     "clientId" TEXT,
     "hubId" TEXT,
-    "status" "RiderStatus" NOT NULL DEFAULT 'ONBOARDING',
     "onboardedAt" TIMESTAMPTZ(3),
-    "statusChangedAt" TIMESTAMPTZ(3),
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMPTZ(3) NOT NULL,
     "deletedAt" TIMESTAMPTZ(3),
@@ -851,9 +842,6 @@ CREATE INDEX "riders_hubId_idx" ON "riders"("hubId");
 
 -- CreateIndex
 CREATE INDEX "riders_clientId_idx" ON "riders"("clientId");
-
--- CreateIndex
-CREATE INDEX "riders_status_idx" ON "riders"("status");
 
 -- CreateIndex
 CREATE INDEX "riders_rentalType_idx" ON "riders"("rentalType");

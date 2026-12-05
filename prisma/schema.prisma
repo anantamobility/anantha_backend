@@ -14,6 +14,8 @@ enum AccountStatus {
   ONBOARDING
   ACTIVE
   SUSPENDED
+  INACTIVE
+  TERMINATED
 }
 
 enum Gender {
@@ -80,14 +82,6 @@ enum VehicleStatus {
   RETIRED
 }
 
-enum RiderStatus {
-  ONBOARDING
-  ACTIVE
-  SUSPENDED
-  INACTIVE
-  TERMINATED
-}
-
 enum EmploymentType {
   INTERN
   TRAINEE
@@ -100,12 +94,6 @@ enum WorkMode {
   REMOTE
   ONSITE
   HYBRID
-}
-
-enum StaffStatus {
-  ACTIVE
-  INACTIVE
-  SUSPENDED
 }
 
 enum DepositPayerType {
@@ -332,6 +320,7 @@ model User {
   phoneNumber  String        @unique
   passwordHash String
   status       AccountStatus @default(ONBOARDING)
+  statusChangedAt DateTime?   @db.Timestamptz(3)
   lastLoginAt  DateTime?     @db.Timestamptz(3)
   createdAt    DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
@@ -405,8 +394,6 @@ model Staff {
   hubId           String?
   hub             Hub?        @relation(fields: [hubId], references: [id], onDelete: Restrict)
   jobTitle        String?
-  status          StaffStatus @default(ACTIVE)
-  statusChangedAt DateTime?   @db.Timestamptz(3)
   createdAt       DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime    @updatedAt @db.Timestamptz(3)
   deletedAt       DateTime?   @db.Timestamptz(3)
@@ -455,9 +442,7 @@ model Rider {
   hubId    String?
   hub      Hub?    @relation(fields: [hubId], references: [id], onDelete: Restrict)
 
-  status          RiderStatus @default(ONBOARDING)
   onboardedAt     DateTime?   @db.Timestamptz(3)
-  statusChangedAt DateTime?   @db.Timestamptz(3)
 
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt DateTime  @updatedAt @db.Timestamptz(3)
@@ -474,7 +459,6 @@ model Rider {
 
   @@index([hubId])
   @@index([clientId])
-  @@index([status])
   @@index([rentalType])
   @@index([b2cMode])
   @@index([b2bRiderMgmt])

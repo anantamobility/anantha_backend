@@ -159,7 +159,6 @@ async function main() {
       fullName: 'IT-ADMIN',
       gender: 'MALE',
       jobTitle: 'System Administrator',
-      status: 'ACTIVE',
     },
   });
 

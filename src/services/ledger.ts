@@ -38,7 +38,6 @@ export async function assertB2CRider(tx: Tx, riderId: string) {
       id: true,
       riderCode: true,
       fullName: true,
-      status: true,
       rentalType: true,
       deletedAt: true,
       b2cMode: true

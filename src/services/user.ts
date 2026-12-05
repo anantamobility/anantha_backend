@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import type { Prisma } from "../generated/prisma/client.js";
+import type { AccountStatus, Prisma } from "../generated/prisma/client.js";
 import prisma from "../database/prismaClient.js";
 import { redisDel } from "../config/redis.js";
 import { AppError } from "../utils/errors.js";
@@ -13,6 +13,17 @@ import type {
 
 type Tx = Prisma.TransactionClient;
 
+export const RIDER_STATUS_TRANSITIONS: Record<
+  AccountStatus,
+  readonly AccountStatus[]
+> = {
+  ONBOARDING: ["ACTIVE", "INACTIVE", "SUSPENDED", "TERMINATED"],
+  ACTIVE: ["SUSPENDED", "INACTIVE", "TERMINATED"],
+  SUSPENDED: ["ACTIVE", "INACTIVE", "TERMINATED"],
+  INACTIVE: ["ACTIVE", "TERMINATED"],
+  TERMINATED: [],
+};
+
 const roleSelect = { id: true, name: true } as const;
 
 const userSafeSelect = {
@@ -20,6 +31,7 @@ const userSafeSelect = {
   email: true,
   phoneNumber: true,
   status: true,
+  statusChangedAt: true,
   lastLoginAt: true,
   roleId: true,
   createdAt: true,
@@ -31,11 +43,10 @@ const userSafeSelect = {
       fullName: true,
       employeeCode: true,
       hubId: true,
-      status: true,
     },
   },
   riderProfile: {
-    select: { id: true, fullName: true, riderCode: true, status: true },
+    select: { id: true, fullName: true, riderCode: true },
   },
 } as const;
 
@@ -92,6 +103,7 @@ async function loadTarget(tx: Tx, id: string) {
       email: true,
       phoneNumber: true,
       status: true,
+      statusChangedAt: true,
       roleId: true,
       lastLoginAt: true,
       createdAt: true,
@@ -104,11 +116,10 @@ async function loadTarget(tx: Tx, id: string) {
           fullName: true,
           employeeCode: true,
           hubId: true,
-          status: true,
         },
       },
       riderProfile: {
-        select: { id: true, fullName: true, riderCode: true, status: true },
+        select: { id: true, fullName: true, riderCode: true },
       },
     },
   });
@@ -125,7 +136,7 @@ export async function createUserRecord(
     password?: string;
     roleId: string;
     email?: string | null;
-    status?: "ONBOARDING" | "ACTIVE" | "SUSPENDED";
+    status?: AccountStatus;
   }
 ) {
   // Default password is the mobile number until the user changes it.
@@ -137,6 +148,7 @@ export async function createUserRecord(
       phoneNumber: input.phoneNumber,
       passwordHash,
       status: input.status ?? "ACTIVE",
+      statusChangedAt: new Date(),
       roleId: input.roleId,
     },
     select: { id: true },
@@ -255,6 +267,10 @@ export async function assignUserRole(
 ) {
   return prisma.$transaction(async (tx) => {
     const existing = await loadTarget(tx, id);
+    // Rider accounts are always RIDER; their role is fixed at creation.
+    if (existing.riderProfile) {
+      throw new AppError("Rider account roles cannot be changed", 409);
+    }
     const role = await resolveRole(tx, { roleId: input.roleId });
 
     if (existing.id === actor.userId && existing.role.name === "ADMIN" && role.name !== "ADMIN") {
@@ -296,21 +312,31 @@ export async function changeUserStatus(
 ) {
   return prisma.$transaction(async (tx) => {
     const existing = await loadTarget(tx, id);
+    const nextStatus = input.status as AccountStatus;
 
-    if (existing.id === actor.userId && input.status !== "ACTIVE") {
+    if (existing.id === actor.userId && nextStatus !== "ACTIVE") {
       throw new AppError(
         "Administrators cannot deactivate their own account",
         409
       );
     }
 
+    if (existing.riderProfile && nextStatus !== existing.status) {
+      if (!RIDER_STATUS_TRANSITIONS[existing.status].includes(nextStatus)) {
+        throw new AppError(
+          `Invalid status transition from ${existing.status} to ${nextStatus}`,
+          409
+        );
+      }
+    }
+
     const user = await tx.user.update({
       where: { id },
-      data: { status: input.status },
+      data: { status: nextStatus, statusChangedAt: new Date() },
       select: userSafeSelect,
     });
 
-    if (input.status !== "ACTIVE") {
+    if (nextStatus !== "ACTIVE") {
       const revoked = await redisDel(`session:${id}`);
       if (!revoked) {
         console.warn(
@@ -326,7 +352,7 @@ export async function changeUserStatus(
       resourceId: user.id,
       oldData: existing,
       newData: { ...user, reason: input.reason ?? null },
-      summary: `${actor.userName} changed user ${displayName(user)} status from ${existing.status} to ${input.status}.`,
+      summary: `${actor.userName} changed user ${displayName(user)} status from ${existing.status} to ${nextStatus}.`,
       db: tx,
       throwOnError: true,
     });

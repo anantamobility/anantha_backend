@@ -28,7 +28,7 @@ export async function staffReport(
     createdAt: { gte: startDate, lte: endDate },
   };
 
-  if (query.status) where.status = query.status;
+  if (query.status) where.user = { status: query.status };
   if (query.hubId) where.hubId = query.hubId;
   if (query.search) {
     where.OR = [
@@ -47,9 +47,8 @@ export async function staffReport(
         employeeCode: true,
         fullName: true,
         jobTitle: true,
-        status: true,
         createdAt: true,
-        user: { select: { email: true, phoneNumber: true } },
+        user: { select: { email: true, phoneNumber: true, status: true } },
         hub: { select: { hubCode: true, name: true } },
       },
       orderBy: [{ fullName: "asc" }, { id: "asc" }],
@@ -75,7 +74,7 @@ export async function staffReport(
       phoneNumber: row.user?.phoneNumber ?? "",
       email: row.user?.email ?? "",
       jobTitle: row.jobTitle ?? "",
-      status: row.status,
+      status: row.user?.status ?? "",
       hubCode: row.hub?.hubCode ?? "",
       hubName: row.hub?.name ?? "",
       createdAt: row.createdAt,

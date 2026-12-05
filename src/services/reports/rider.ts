@@ -36,7 +36,7 @@ export async function riderReport(
     createdAt: { gte: startDate, lte: endDate },
   };
 
-  if (query.status) where.status = query.status;
+  if (query.status) where.user = { status: query.status };
   if (query.rentalType) where.rentalType = query.rentalType;
   if (query.hubId) where.hubId = query.hubId;
   if (query.clientId) where.clientId = query.clientId;
@@ -55,13 +55,12 @@ export async function riderReport(
       select: {
         riderCode: true,
         fullName: true,
-        status: true,
         rentalType: true,
         b2cMode: true,
         b2bRiderMgmt: true,
         onboardedAt: true,
         createdAt: true,
-        user: { select: { phoneNumber: true, email: true } },
+        user: { select: { phoneNumber: true, email: true, status: true } },
         client: { select: { clientCode: true, name: true } },
         hub: { select: { hubCode: true, name: true } },
         _count: {
@@ -96,7 +95,7 @@ export async function riderReport(
       fullName: row.fullName,
       phoneNumber: row.user?.phoneNumber ?? "",
       email: row.user?.email ?? "",
-      status: row.status,
+      status: row.user?.status ?? "",
       rentalType: row.rentalType ?? "",
       b2cMode: row.b2cMode ?? "",
       b2bRiderMgmt: row.b2bRiderMgmt ?? "",

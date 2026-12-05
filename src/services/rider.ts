@@ -1,10 +1,15 @@
 import prisma from "../database/prismaClient.js";
 import { Prisma } from "../generated/prisma/client.js";
 import {
-  B2BRiderMgmt, B2CMode, RentalStatus, RentalType, RiderStatus, PayStatementStatus, } from "../generated/prisma/client.js";
+  B2BRiderMgmt, B2CMode, RentalStatus, RentalType, PayStatementStatus, } from "../generated/prisma/client.js";
+import type { AccountStatus } from "../generated/prisma/client.js";
 import { AppError } from "../utils/errors.js";
 import { logAudit, type AuditActor } from "../utils/log.js";
-import { createUserRecord, resolveRole } from "./user.js";
+import {
+  createUserRecord,
+  resolveRole,
+  RIDER_STATUS_TRANSITIONS,
+} from "./user.js";
 import { generateRiderId } from "../utils/idGenerator.js";
 import type {
   ChangeRiderStatusInput,
@@ -18,6 +23,7 @@ export const riderUserSelect = {
   email: true,
   phoneNumber: true,
   status: true,
+  statusChangedAt: true,
   role: { select: { id: true, name: true } },
 } as const;
 
@@ -50,7 +56,6 @@ export const riderListSelect = {
   b2bRiderMgmt: true,
   clientId: true,
   hubId: true,
-  status: true,
   onboardedAt: true,
   createdAt: true,
   updatedAt: true,
@@ -61,7 +66,6 @@ export const riderListSelect = {
 
 export const riderDetailSelect = {
   ...riderListSelect,
-  statusChangedAt: true,
   aadharNumber: true,
   panNumber: true,
   licenseNumber: true,
@@ -79,30 +83,18 @@ export const riderDetailSelect = {
   },
 } as const;
 
-// TERMINATED is terminal and requires a new rider record for re-onboarding.
-export const ALLOWED_RIDER_STATUS_TRANSITIONS: Record<
-  RiderStatus,
-  readonly RiderStatus[]
-> = {
-  ONBOARDING: [
-    RiderStatus.ACTIVE,
-    RiderStatus.INACTIVE,
-    RiderStatus.SUSPENDED,
-    RiderStatus.TERMINATED,
-  ],
-  ACTIVE: [
-    RiderStatus.SUSPENDED,
-    RiderStatus.INACTIVE,
-    RiderStatus.TERMINATED,
-  ],
-  SUSPENDED: [
-    RiderStatus.ACTIVE,
-    RiderStatus.INACTIVE,
-    RiderStatus.TERMINATED,
-  ],
-  INACTIVE: [RiderStatus.ACTIVE, RiderStatus.TERMINATED],
-  TERMINATED: [],
-};
+// The stored status lives on User; the rider API keeps a top-level status.
+function withRiderStatus<
+  T extends { user: { status: AccountStatus; statusChangedAt: Date | null } },
+>(rider: T) {
+  const { user, ...rest } = rider;
+  return {
+    ...rest,
+    status: user.status,
+    statusChangedAt: user.statusChangedAt,
+    user,
+  };
+}
 
 function validateClassification(
   rentalType: RentalType | null | undefined,
@@ -195,6 +187,7 @@ export async function createRider(
         phoneNumber: input.phoneNumber,
         email: input.email,
         roleId: role.id,
+        status: "ONBOARDING",
       });
 
       const data: Prisma.RiderUncheckedCreateInput = {
@@ -221,9 +214,7 @@ export async function createRider(
         b2bRiderMgmt: input.b2bRiderMgmt ?? null,
         clientId: input.clientId ?? null,
         hubId: input.hubId ?? null,
-        status: RiderStatus.ONBOARDING,
         onboardedAt: new Date(),
-        statusChangedAt: new Date(),
       };
 
       const address = addressInput(input.address);
@@ -246,7 +237,7 @@ export async function createRider(
         throwOnError: true,
       });
 
-      return rider;
+      return withRiderStatus(rider);
     });
   } catch (err) {
     throw AppError.fromPrisma(
@@ -270,7 +261,7 @@ export async function listRiders(query: ListRidersQuery) {
   } = query;
 
   const where: Prisma.RiderWhereInput = { deletedAt: null };
-  if (status) where.status = status;
+  if (status) where.user = { status };
   if (rentalType) where.rentalType = rentalType;
   if (b2cMode) where.b2cMode = b2cMode;
   if (b2bRiderMgmt) where.b2bRiderMgmt = b2bRiderMgmt;
@@ -286,9 +277,10 @@ export async function listRiders(query: ListRidersQuery) {
     ];
   }
 
-  const orderBy: Prisma.RiderOrderByWithRelationInput = {
-    [query.sortBy]: query.sortOrder,
-  };
+  const orderBy: Prisma.RiderOrderByWithRelationInput =
+    query.sortBy === "status"
+      ? { user: { status: query.sortOrder } }
+      : { [query.sortBy]: query.sortOrder };
 
   const [riders, total] = await Promise.all([
     prisma.rider.findMany({
@@ -302,7 +294,7 @@ export async function listRiders(query: ListRidersQuery) {
   ]);
 
   return {
-    riders,
+    riders: riders.map(withRiderStatus),
     pagination: {
       page,
       limit,
@@ -323,7 +315,7 @@ export async function getRiderById(id: string) {
   }
 
   const { deletedAt: _deletedAt, ...safeRider } = rider;
-  return safeRider;
+  return withRiderStatus(safeRider);
 }
 
 export async function updateRider(
@@ -443,7 +435,7 @@ export async function updateRider(
         throwOnError: true,
       });
 
-      return rider;
+      return withRiderStatus(rider);
     });
   } catch (err) {
     throw AppError.fromPrisma(
@@ -460,13 +452,16 @@ export async function changeRiderStatus(
 ) {
   try {
     return await prisma.$transaction(async (tx) => {
-      const rider = await tx.rider.findUnique({ where: { id } });
+      const rider = await tx.rider.findUnique({
+        where: { id },
+        include: { user: { select: riderUserSelect } },
+      });
       if (!rider || rider.deletedAt) {
         throw new AppError("Rider not found", 404);
       }
 
-      const previousStatus = rider.status;
-      const nextStatus = input.status as RiderStatus;
+      const previousStatus = rider.user.status;
+      const nextStatus = input.status as AccountStatus;
 
       if (previousStatus === nextStatus) {
         throw new AppError(
@@ -475,9 +470,7 @@ export async function changeRiderStatus(
         );
       }
 
-      if (
-        !ALLOWED_RIDER_STATUS_TRANSITIONS[previousStatus].includes(nextStatus)
-      ) {
+      if (!RIDER_STATUS_TRANSITIONS[previousStatus].includes(nextStatus)) {
         throw new AppError(
           `Invalid status transition from ${previousStatus} to ${nextStatus}`,
           409
@@ -485,9 +478,9 @@ export async function changeRiderStatus(
       }
 
       const statusChangedAt = new Date();
-      const updateResult = await tx.rider.updateMany({
+      const updateResult = await tx.user.updateMany({
         where: {
-          id,
+          id: rider.userId,
           status: previousStatus,
           deletedAt: null,
         },
@@ -504,23 +497,27 @@ export async function changeRiderStatus(
         );
       }
 
-      const { deletedAt: _deletedAt, ...currentRider } = rider;
-      const updatedRider = {
-        ...currentRider,
-        status: nextStatus,
-        statusChangedAt,
-      };
-      const { address: _oldAddress, ...riderBefore } = rider;
-      const { address: _newAddress, ...riderAfter } = updatedRider;
+      const { deletedAt: _deletedAt, address: _address, user, ...riderRest } =
+        rider;
+      const updatedRider = withRiderStatus({
+        ...riderRest,
+        user: { ...user, status: nextStatus, statusChangedAt },
+      });
 
       await logAudit({
         ...actor,
         action: "UPDATE",
         resource: "Rider",
         resourceId: id,
-        oldData: riderBefore,
+        oldData: {
+          ...riderRest,
+          status: previousStatus,
+          statusChangedAt: user.statusChangedAt,
+        },
         newData: {
-          ...riderAfter,
+          ...riderRest,
+          status: nextStatus,
+          statusChangedAt,
           reason: input.reason ?? null,
         },
         summary: `${actor.userName} changed rider ${rider.riderCode} status from ${previousStatus} to ${nextStatus}.`,
@@ -608,7 +605,7 @@ export async function deleteRider(id: string, actor: AuditActor) {
         throwOnError: true,
       });
 
-      return rider;
+      return withRiderStatus(rider);
     });
   } catch (err) {
     throw AppError.fromPrisma(err, "Rider could not be deleted") ?? err;
