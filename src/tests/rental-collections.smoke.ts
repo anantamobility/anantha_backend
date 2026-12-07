@@ -5,7 +5,7 @@
 //   npm run test:smoke
 //
 // Needs: migrations applied and seeded (npm run seed). Uses the same fixtures
-// as the old curl script: an ACTIVE B2C rider, an active client and hub, and
+// as the old curl script: an ACTIVE B2C rider, an active hub, and
 // one IDLE vehicle. Nothing else may hold the vehicle while it runs.
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -16,8 +16,7 @@ const PHONE = process.env.PHONE ?? "1234567890";
 const PASSWORD = process.env.PASSWORD ?? "supersecret123";
 
 let token = "";
-let rider: { id: string; clientId: string | null; b2cMode: string | null };
-let clientId = "";
+let rider: { id: string; b2cMode: string | null };
 let hubId = "";
 let vehicleId = "";
 let rentalId = "";
@@ -39,25 +38,10 @@ beforeAll(async () => {
 
   const found = await prisma.rider.findFirst({
     where: { user: { status: "ACTIVE" }, rentalType: "B2C", deletedAt: null },
-    select: { id: true, clientId: true, b2cMode: true },
+    select: { id: true, b2cMode: true },
   });
   expect(found, "no ACTIVE B2C rider in the DB").toBeTruthy();
   rider = found!;
-
-  const riderClient = rider.clientId
-    ? await prisma.client.findFirst({
-        where: { id: rider.clientId, isActive: true, deletedAt: null },
-        select: { id: true },
-      })
-    : null;
-  const anyClient =
-    riderClient ??
-    (await prisma.client.findFirst({
-      where: { isActive: true, deletedAt: null },
-      select: { id: true },
-    }));
-  expect(anyClient, "no active client in the DB").toBeTruthy();
-  clientId = anyClient!.id;
 
   const hub = await prisma.hub.findFirst({
     where: { isActive: true },
@@ -184,7 +168,6 @@ describe("rental dues + collections", () => {
       .send({
         rentalType: "B2C",
         b2cMode: rider.b2cMode,
-        clientId,
         riderId: rider.id,
         hubId,
         vehicleId,

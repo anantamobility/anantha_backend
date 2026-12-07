@@ -183,7 +183,7 @@ async function assertRider(
       409
     );
   }
-  if (rider.clientId && rider.clientId !== input.clientId) {
+  if (input.clientId && rider.clientId && rider.clientId !== input.clientId) {
     throw new AppError(
       "Rider does not belong to the selected client",
       409

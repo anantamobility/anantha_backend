@@ -86,6 +86,13 @@ function validateRentalClassification(
         message: "b2bRiderMgmt is not applicable to B2C rentals",
       });
     }
+    if (value.clientId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["clientId"],
+        message: "clientId is not applicable to B2C rentals",
+      });
+    }
     if (!value.riderId) {
       ctx.addIssue({
         code: "custom",
