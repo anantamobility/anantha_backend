@@ -50,7 +50,7 @@ Rentals are created in `DRAFT`. Activation requires an active vehicle assignment
 | `rentalType` | `B2C`, `B2B` | Required |
 | `b2cMode` | `AML_RIDER`, `INDIVIDUAL_RIDER` / null | Required for B2C, not allowed for B2B |
 | `b2bRiderMgmt` | `CLIENT_MANAGED`, `AML_MANAGED` / null | Required for B2B, not allowed for B2C |
-| `clientId` | UUID | Required; active, non-deleted client |
+| `clientId` | UUID / null | Optional for B2C; required for B2B. Must be active, non-deleted |
 | `riderId` | UUID / null | Required for B2C; must be `ACTIVE` and match the client/classification |
 | `hubId` | UUID / null | Optional; must be active |
 | `rateCardId` | UUID | Required; active, non-deleted rate card. Rates, `securityDeposit` and `collectionPeriod` are copied from it |

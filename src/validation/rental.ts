@@ -51,7 +51,7 @@ const createRentalBaseSchema = z
     rentalType: rentalTypeSchema,
     b2cMode: b2cModeSchema.nullable().optional(),
     b2bRiderMgmt: b2bRiderMgmtSchema.nullable().optional(),
-    clientId: z.string().uuid("clientId must be a valid UUID"),
+    clientId: optionalNullableUuid("clientId"),
     riderId: optionalNullableUuid("riderId"),
     hubId: z.string().uuid("hubId must be a valid UUID"),
     vehicleId: z.string().uuid("vehicleId must be a valid UUID"),
@@ -66,6 +66,7 @@ function validateRentalClassification(
     rentalType: "B2C" | "B2B";
     b2cMode?: "AML_RIDER" | "INDIVIDUAL_RIDER" | null;
     b2bRiderMgmt?: "CLIENT_MANAGED" | "AML_MANAGED" | null;
+    clientId?: string | null;
     riderId?: string | null;
   },
   ctx: z.RefinementCtx
@@ -100,6 +101,13 @@ function validateRentalClassification(
         code: "custom",
         path: ["b2bRiderMgmt"],
         message: "b2bRiderMgmt is required for B2B rentals",
+      });
+    }
+    if (!value.clientId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["clientId"],
+        message: "clientId is required for B2B rentals",
       });
     }
     if (value.b2cMode) {

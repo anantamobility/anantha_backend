@@ -155,7 +155,7 @@ async function assertRider(
   tx: Tx,
   input: {
     riderId: string;
-    clientId: string;
+    clientId?: string | null;
     rentalType: string;
     b2cMode?: string | null;
     b2bRiderMgmt?: string | null;
@@ -381,7 +381,7 @@ export async function createRental(
 ) {
   try {
     return await prisma.$transaction(async (tx) => {
-      await assertClient(tx, input.clientId);
+      if (input.clientId) await assertClient(tx, input.clientId);
 
       if (input.riderId) {
         await assertRider(tx, {
@@ -431,7 +431,7 @@ export async function createRental(
         rentalType: input.rentalType,
         b2cMode: input.b2cMode ?? null,
         b2bRiderMgmt: input.b2bRiderMgmt ?? null,
-        clientId: input.clientId,
+        clientId: input.clientId ?? null,
         riderId: input.riderId ?? null,
         hubId: input.hubId,
         rateCardId: rateCard.id,
