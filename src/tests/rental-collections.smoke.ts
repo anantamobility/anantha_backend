@@ -38,7 +38,7 @@ beforeAll(async () => {
   token = login.body.accessToken;
 
   const found = await prisma.rider.findFirst({
-    where: { status: "ACTIVE", rentalType: "B2C", deletedAt: null },
+    where: { user: { status: "ACTIVE" }, rentalType: "B2C", deletedAt: null },
     select: { id: true, clientId: true, b2cMode: true },
   });
   expect(found, "no ACTIVE B2C rider in the DB").toBeTruthy();

@@ -34,7 +34,6 @@ const rentalRiderSelect = {
   id: true,
   riderCode: true,
   fullName: true,
-  status: true,
   rentalType: true,
   b2cMode: true,
   b2bRiderMgmt: true,
@@ -85,7 +84,7 @@ export const rentalListSelect = {
   client: { select: rentalClientSelect },
   rider: { select: rentalRiderSelect },
   hub: { select: rentalHubSelect },
-} as const;
+} as const satisfies Prisma.RentalSelect;
 
 export const rentalDetailSelect = {
   ...rentalListSelect,
@@ -106,7 +105,7 @@ export const rentalDetailSelect = {
       vehicle: { select: rentalVehicleSelect },
     },
   },
-} as const;
+} as const satisfies Prisma.RentalSelect;
 
 const assignmentSelect = {
   id: true,
