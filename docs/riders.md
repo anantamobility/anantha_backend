@@ -29,6 +29,8 @@ Riders are created in `ONBOARDING` status. Status changes stamp `statusChangedAt
 
 Identity and compliance data lives on the rider row: `aadharNumber`, `panNumber`, `licenseNumber`, `medicalReportExpiryDate`, `agreementDate`, `policeVerificationValidUpto`, `backgroundVerificationExpiryDate`, `dateOfLastWorkingDay`, `bankName`, `branch`. Existing `bankAccountNumber`, `bankIfsc` and `bankHolderName` are unchanged.
 
+`securityDepositAmount` lives on the rider (default `0`) and is the only security deposit source. Rental create copies it to `Rental.securityDepositRequired` and rejects a rider whose amount is `0`. Editing the rider afterwards does not reprice an open rental.
+
 Files are never stored as columns. Uploads go to `Document` (`documentType`, `url`, `documentNumber`, `issueDate`, `expiryDate`), which covers Aadhaar, PAN, licence, medical, agreement, police and BGV copies.
 
 ## Lifecycle Status

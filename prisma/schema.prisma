@@ -433,6 +433,8 @@ model Rider {
   bankIfsc            String?
   bankHolderName      String?
 
+  securityDepositAmount Decimal @default(0) @db.Decimal(14, 2)
+
   rentalType   RentalType
   b2cMode      B2CMode?
   b2bRiderMgmt B2BRiderMgmt?
@@ -645,7 +647,6 @@ model RateCard {
   dailyRate       Decimal     @db.Decimal(14, 4)
   weeklyRate      Decimal?    @db.Decimal(14, 4)
   monthlyRate     Decimal?    @db.Decimal(14, 4)
-  securityDeposit Decimal?    @db.Decimal(14, 2)
 
   isActive        Boolean     @default(true)
   terms           Json?       @db.JsonB
@@ -709,6 +710,7 @@ model Rental {
   invoiceLines                        InvoiceLine[]
   services                            Service[]
   payStatementLines                   RiderPayStatementLine[]
+  payStatements                       RiderPayStatement[]
   replacementAssignmentsForOriginal   ReplacementAssignment[] @relation("ReplacementOriginalRental")
   replacementAssignmentsAsReplacement ReplacementAssignment[] @relation("ReplacementRental")
 
@@ -920,6 +922,8 @@ model RiderPayStatement {
   statementNumber      String             @unique
   riderId              String
   rider                Rider              @relation(fields: [riderId], references: [id], onDelete: Restrict)
+  rentalId             String
+  rental               Rental             @relation(fields: [rentalId], references: [id], onDelete: Restrict)
   periodStart          DateTime           @db.Timestamptz(3)
   periodEnd            DateTime           @db.Timestamptz(3)
   status               PayStatementStatus @default(DRAFT)
@@ -946,6 +950,7 @@ model RiderPayStatement {
   depositLedgerEntries DepositLedger[]         @relation("DepositPayStatement")
 
   @@index([riderId, periodStart, periodEnd])
+  @@index([rentalId, periodStart, periodEnd])
   @@index([status])
   @@map("rider_pay_statements")
 }

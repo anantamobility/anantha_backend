@@ -10,6 +10,7 @@
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import app from "../app.js";
+import { Prisma } from "../generated/prisma/client.js";
 import prisma from "../database/prismaClient.js";
 
 const PHONE = process.env.PHONE ?? "1234567890";
@@ -17,6 +18,7 @@ const PASSWORD = process.env.PASSWORD ?? "supersecret123";
 
 let token = "";
 let rider: { id: string; b2cMode: string | null };
+let originalRiderDeposit = new Prisma.Decimal(0);
 let hubId = "";
 let vehicleId = "";
 let rentalId = "";
@@ -38,10 +40,17 @@ beforeAll(async () => {
 
   const found = await prisma.rider.findFirst({
     where: { user: { status: "ACTIVE" }, rentalType: "B2C", deletedAt: null },
-    select: { id: true, b2cMode: true },
+    select: { id: true, b2cMode: true, securityDepositAmount: true },
   });
   expect(found, "no ACTIVE B2C rider in the DB").toBeTruthy();
   rider = found!;
+  // Rental create copies the rider's security deposit; park a known value
+  // here and restore it in afterAll.
+  originalRiderDeposit = found!.securityDepositAmount;
+  await prisma.rider.update({
+    where: { id: rider.id },
+    data: { securityDepositAmount: "2000" },
+  });
 
   const hub = await prisma.hub.findFirst({
     where: { isActive: true },
@@ -66,7 +75,6 @@ beforeAll(async () => {
       collectionPeriod: "WEEKLY",
       dailyRate: "200",
       weeklyRate: "1200",
-      securityDeposit: "2000",
     });
   expect(rateCard.status, rateCard.text).toBe(201);
   rateCardId = rateCard.body.data.rateCard.id;
@@ -156,6 +164,12 @@ afterAll(async () => {
       where: { resource: "RateCard", resourceId: rateCardId },
     });
     await prisma.rateCard.delete({ where: { id: rateCardId } });
+  }
+  if (rider) {
+    await prisma.rider.update({
+      where: { id: rider.id },
+      data: { securityDepositAmount: originalRiderDeposit },
+    });
   }
   await prisma.$disconnect();
 });

@@ -195,6 +195,7 @@ CREATE TABLE "riders" (
     "bankAccountNumber" TEXT,
     "bankIfsc" TEXT,
     "bankHolderName" TEXT,
+    "securityDepositAmount" DECIMAL(14,2) NOT NULL DEFAULT 0,
     "rentalType" "RentalType" NOT NULL,
     "b2cMode" "B2CMode",
     "b2bRiderMgmt" "B2BRiderMgmt",
@@ -340,7 +341,6 @@ CREATE TABLE "rate_cards" (
     "dailyRate" DECIMAL(14,4) NOT NULL,
     "weeklyRate" DECIMAL(14,4),
     "monthlyRate" DECIMAL(14,4),
-    "securityDeposit" DECIMAL(14,2),
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "terms" JSONB,
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -503,6 +503,7 @@ CREATE TABLE "rider_pay_statements" (
     "id" TEXT NOT NULL,
     "statementNumber" TEXT NOT NULL,
     "riderId" TEXT NOT NULL,
+    "rentalId" TEXT NOT NULL,
     "periodStart" TIMESTAMPTZ(3) NOT NULL,
     "periodEnd" TIMESTAMPTZ(3) NOT NULL,
     "status" "PayStatementStatus" NOT NULL DEFAULT 'DRAFT',
@@ -1000,6 +1001,9 @@ CREATE UNIQUE INDEX "rider_pay_statements_statementNumber_key" ON "rider_pay_sta
 CREATE INDEX "rider_pay_statements_riderId_periodStart_periodEnd_idx" ON "rider_pay_statements"("riderId", "periodStart", "periodEnd");
 
 -- CreateIndex
+CREATE INDEX "rider_pay_statements_rentalId_periodStart_periodEnd_idx" ON "rider_pay_statements"("rentalId", "periodStart", "periodEnd");
+
+-- CreateIndex
 CREATE INDEX "rider_pay_statements_status_idx" ON "rider_pay_statements"("status");
 
 -- CreateIndex
@@ -1277,6 +1281,9 @@ ALTER TABLE "ledger_entries" ADD CONSTRAINT "ledger_entries_createdById_fkey" FO
 
 -- AddForeignKey
 ALTER TABLE "rider_pay_statements" ADD CONSTRAINT "rider_pay_statements_riderId_fkey" FOREIGN KEY ("riderId") REFERENCES "riders"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "rider_pay_statements" ADD CONSTRAINT "rider_pay_statements_rentalId_fkey" FOREIGN KEY ("rentalId") REFERENCES "rentals"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "rider_pay_statements" ADD CONSTRAINT "rider_pay_statements_approvedById_fkey" FOREIGN KEY ("approvedById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

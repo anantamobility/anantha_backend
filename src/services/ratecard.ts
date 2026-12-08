@@ -21,7 +21,6 @@ export const rateCardListSelect = {
   dailyRate: true,
   weeklyRate: true,
   monthlyRate: true,
-  securityDeposit: true,
   isActive: true,
   terms: true,
   createdAt: true,
@@ -68,7 +67,6 @@ export async function createRateCard(
         dailyRate: input.dailyRate,
         weeklyRate: input.weeklyRate ?? null,
         monthlyRate: input.monthlyRate ?? null,
-        securityDeposit: input.securityDeposit ?? null,
         isActive: input.isActive ?? true,
       };
 
@@ -198,9 +196,6 @@ export async function updateRateCard(
       if (input.weeklyRate !== undefined) data.weeklyRate = input.weeklyRate;
       if (input.monthlyRate !== undefined) {
         data.monthlyRate = input.monthlyRate;
-      }
-      if (input.securityDeposit !== undefined) {
-        data.securityDeposit = input.securityDeposit;
       }
 
       const terms = termsInput(input.terms);

@@ -21,7 +21,7 @@ export const employmentTypeSchema = z.enum([
 export const workModeSchema = z.enum(["REMOTE", "ONSITE", "HYBRID"]);
 
 const optionalNullableUuid = (field: string) =>
-  z.string().uuid(`${field} must be a valid UUID`).nullable().optional();
+  z.uuid(`${field} must be a valid UUID`).nullable().optional();
 
 const optionalNullableString = (max: number) =>
   z.string().trim().min(1).max(max).nullable().optional();
@@ -66,7 +66,7 @@ export const createStaffSchema = z
     ...staffBaseShape,
     phoneNumber: phoneSchema,
     email: emailSchema,
-    roleId: z.string().uuid("roleId must be a valid UUID").optional(),
+    roleId: z.uuid("roleId must be a valid UUID").optional(),
     roleName: z.string().trim().min(1).max(50).optional(),
   })
   .strict()
@@ -80,7 +80,7 @@ export const updateStaffSchema = z.object(staffBaseShape).partial().strict();
 export const listStaffQuerySchema = paginationQuerySchema
   .extend(searchQuerySchema.shape)
   .extend({
-    hubId: z.string().uuid("hubId must be a valid UUID").optional(),
+    hubId: z.uuid("hubId must be a valid UUID").optional(),
     status: staffStatusSchema.optional(),
     department: z.string().trim().min(1).max(100).optional(),
   });

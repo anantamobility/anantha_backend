@@ -8,7 +8,7 @@ const roleNameSchema = z
 
 export const assignRolePermissionsSchema = z
 	.object({
-		permissions: z.array(z.string().uuid("permissions must contain permission ids")),
+		permissions: z.array(z.uuid("permissions must contain permission ids")),
 	})
 	.strict();
 

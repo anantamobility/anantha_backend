@@ -2,7 +2,7 @@ import { z } from "zod";
 import { parseISTDateTime } from "../utils/parseIST.js";
 
 export const idParamSchema = z.object({
-  id: z.string().uuid("id must be a valid UUID"),
+  id: z.uuid("id must be a valid UUID"),
 });
 
 export const paginationQuerySchema = z.object({

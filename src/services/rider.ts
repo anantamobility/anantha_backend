@@ -56,6 +56,7 @@ export const riderListSelect = {
   b2bRiderMgmt: true,
   clientId: true,
   hubId: true,
+  securityDepositAmount: true,
   onboardedAt: true,
   createdAt: true,
   updatedAt: true,
@@ -214,6 +215,7 @@ export async function createRider(
         b2bRiderMgmt: input.b2bRiderMgmt ?? null,
         clientId: input.clientId ?? null,
         hubId: input.hubId ?? null,
+        securityDepositAmount: new Prisma.Decimal(input.securityDepositAmount ?? 0),
         onboardedAt: new Date(),
       };
 
@@ -410,6 +412,12 @@ export async function updateRider(
       }
       if (input.clientId !== undefined) data.clientId = input.clientId;
       if (input.hubId !== undefined) data.hubId = input.hubId;
+      if (input.securityDepositAmount !== undefined) {
+        data.securityDepositAmount =
+          input.securityDepositAmount === null
+            ? new Prisma.Decimal(0)
+            : new Prisma.Decimal(input.securityDepositAmount);
+      }
 
       const address = addressInput(input.address);
       if (address !== undefined) data.address = address;

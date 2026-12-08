@@ -21,7 +21,7 @@ export function validatePasswordStrength(password: string): string | null {
 }
 
 export const adminResetPasswordParamSchema = z.object({
-  userId: z.string().uuid("userId must be a valid UUID"),
+  userId: z.uuid("userId must be a valid UUID"),
 });
 
 export const adminResetPasswordBodySchema = z

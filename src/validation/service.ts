@@ -58,14 +58,14 @@ export const serviceChargeTypeSchema = z.enum([
 ]);
 
 const optionalNullableUuid = (field: string) =>
-  z.string().uuid(`${field} must be a valid UUID`).nullable().optional();
+  z.uuid(`${field} must be a valid UUID`).nullable().optional();
 
 const optionalNullableString = (max: number) =>
   z.string().trim().min(1).max(max).nullable().optional();
 
 export const createServiceSchema = z
   .object({
-    vehicleId: z.string().uuid("vehicleId must be a valid UUID"),
+    vehicleId: z.uuid("vehicleId must be a valid UUID"),
     rentalId: optionalNullableUuid("rentalId"),
     serviceType: serviceTypeSchema,
     description: optionalNullableString(2000),
@@ -92,8 +92,8 @@ export const listServicesQuerySchema = paginationQuerySchema
   .extend({
     status: serviceStatusSchema.optional(),
     serviceType: serviceTypeSchema.optional(),
-    vehicleId: z.string().uuid("vehicleId must be a valid UUID").optional(),
-    rentalId: z.string().uuid("rentalId must be a valid UUID").optional(),
+    vehicleId: z.uuid("vehicleId must be a valid UUID").optional(),
+    rentalId: z.uuid("rentalId must be a valid UUID").optional(),
     responsibleParty: responsiblePartySchema.optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),
@@ -167,9 +167,7 @@ export const approveResponsibilitySchema = z
 
 export const assignReplacementSchema = z
   .object({
-    replacementVehicleId: z
-      .string()
-      .uuid("replacementVehicleId must be a valid UUID"),
+    replacementVehicleId: z.uuid("replacementVehicleId must be a valid UUID"),
     replacementRentalId: optionalNullableUuid("replacementRentalId"),
     riderId: optionalNullableUuid("riderId"),
     clientId: optionalNullableUuid("clientId"),

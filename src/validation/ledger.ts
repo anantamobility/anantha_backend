@@ -21,9 +21,9 @@ export const ledgerDirectionSchema = z.enum(["CREDIT", "DEBIT"]);
 export const listLedgerQuerySchema = paginationQuerySchema
   .extend(searchQuerySchema.shape)
   .extend({
-    riderId: z.string().uuid("riderId must be a valid UUID").optional(),
-    rentalId: z.string().uuid("rentalId must be a valid UUID").optional(),
-    payStatementId: z.string().uuid("payStatementId must be a valid UUID").optional(),
+    riderId: z.uuid("riderId must be a valid UUID").optional(),
+    rentalId: z.uuid("rentalId must be a valid UUID").optional(),
+    payStatementId: z.uuid("payStatementId must be a valid UUID").optional(),
     entryType: ledgerEntryTypeSchema.optional(),
     direction: ledgerDirectionSchema.optional(),
     from: z.coerce.date().optional(),

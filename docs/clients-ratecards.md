@@ -43,7 +43,6 @@ Clients are soft-deleted through `deletedAt`. Client delete is blocked while the
 | `collectionPeriod` | `WEEKLY`, `MONTHLY` | Optional; defaults to `WEEKLY`. Copied to the rental |
 | `dailyRate` | decimal string | Required, greater than 0, at most 4 decimal places |
 | `weeklyRate`, `monthlyRate` | decimal string / null | Optional, non-negative, at most 4 decimal places |
-| `securityDeposit` | decimal string / null | Optional, non-negative, at most 2 decimal places |
 | `currency` | string | Optional 3-letter ISO code, uppercased; defaults to `INR` |
 | `effectiveFrom` | ISO date | Required |
 | `effectiveTo` | ISO date / null | Optional; must be later than `effectiveFrom` |
@@ -121,7 +120,6 @@ curl -X POST "$BASE_URL/ratecards" \
     "billingFrequency": "MONTHLY",
     "dailyRate": "500.0000",
     "monthlyRate": "10000.0000",
-    "securityDeposit": "5000.00",
     "effectiveFrom": "2026-01-01T00:00:00.000Z",
     "effectiveTo": "2026-12-31T00:00:00.000Z"
   }'

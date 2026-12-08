@@ -169,6 +169,7 @@ async function assertRider(
       rentalType: true,
       b2cMode: true,
       b2bRiderMgmt: true,
+      securityDepositAmount: true,
       deletedAt: true,
       user: { select: { status: true } },
     },
@@ -383,14 +384,24 @@ export async function createRental(
     return await prisma.$transaction(async (tx) => {
       if (input.clientId) await assertClient(tx, input.clientId);
 
-      if (input.riderId) {
-        await assertRider(tx, {
-          riderId: input.riderId,
-          clientId: input.clientId,
-          rentalType: input.rentalType,
-          b2cMode: input.b2cMode,
-          b2bRiderMgmt: input.b2bRiderMgmt,
-        });
+      const rider = input.riderId
+        ? await assertRider(tx, {
+            riderId: input.riderId,
+            clientId: input.clientId,
+            rentalType: input.rentalType,
+            b2cMode: input.b2cMode,
+            b2bRiderMgmt: input.b2bRiderMgmt,
+          })
+        : null;
+
+      if (!rider) {
+        throw new AppError("riderId is required", 400);
+      }
+      if (toDecimal(rider.securityDepositAmount).lte(0)) {
+        throw new AppError(
+          "Rider has no security deposit set; set it before creating a rental",
+          409
+        );
       }
 
       if (input.hubId) await assertHub(tx, input.hubId);
@@ -409,7 +420,6 @@ export async function createRental(
           dailyRate: true,
           weeklyRate: true,
           monthlyRate: true,
-          securityDeposit: true,
         },
       });
 
@@ -442,8 +452,7 @@ export async function createRental(
         dailyRate: rateCard.dailyRate,
         weeklyRate: rateCard.weeklyRate,
         monthlyRate: rateCard.monthlyRate,
-        securityDepositRequired:
-          rateCard.securityDeposit ?? new Prisma.Decimal(0),
+        securityDepositRequired: rider.securityDepositAmount,
         createdById: actor.userId,
         notes: input.notes ?? null,
       };
@@ -453,7 +462,7 @@ export async function createRental(
         select: rentalDetailSelect,
       });
 
-      if (toDecimal(rateCard.securityDeposit).gt(0)) {
+      if (toDecimal(rental.securityDepositRequired).gt(0)) {
         await getOrCreateDepositForRental(tx, rental.id);
       }
 

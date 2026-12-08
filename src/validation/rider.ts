@@ -32,10 +32,18 @@ export const documentTypeSchema = z.enum([
 ]);
 
 const optionalNullableUuid = (field: string) =>
-  z.string().uuid(`${field} must be a valid UUID`).nullable().optional();
+  z.uuid(`${field} must be a valid UUID`).nullable().optional();
 
 const optionalNullableString = (max: number) =>
   z.string().trim().min(1).max(max).nullable().optional();
+
+const moneyString = z
+  .union([z.string(), z.number()])
+  .transform((value) => (typeof value === "number" ? String(value) : value.trim()))
+  .refine(
+    (value) => /^\d+(\.\d{1,2})?$/.test(value),
+    "securityDepositAmount must be a non-negative decimal with at most 2 decimal places"
+  );
 
 const phoneNumberSchema = z
   .string()
@@ -72,6 +80,7 @@ const riderBaseShape = {
   dateOfLastWorkingDay: z.coerce.date().nullable().optional(),
   bankName: optionalNullableString(100),
   branch: optionalNullableString(100),
+  securityDepositAmount: moneyString.nullable().optional(),
   rentalType: rentalTypeSchema,
   b2cMode: b2cModeSchema.nullable().optional(),
   b2bRiderMgmt: b2bRiderMgmtSchema.nullable().optional(),
@@ -151,8 +160,8 @@ export const listRidersQuerySchema = paginationQuerySchema
     rentalType: rentalTypeSchema.optional(),
     b2cMode: b2cModeSchema.optional(),
     b2bRiderMgmt: b2bRiderMgmtSchema.optional(),
-    clientId: z.string().uuid("clientId must be a valid UUID").optional(),
-    hubId: z.string().uuid("hubId must be a valid UUID").optional(),
+    clientId: z.uuid("clientId must be a valid UUID").optional(),
+    hubId: z.uuid("hubId must be a valid UUID").optional(),
     sortBy: z
       .enum([
         "fullName",
@@ -189,8 +198,8 @@ export const listRiderDocumentsQuerySchema = paginationQuerySchema.extend({
 });
 
 export const riderDocumentParamSchema = z.object({
-  id: z.string().uuid("id must be a valid UUID"),
-  documentId: z.string().uuid("documentId must be a valid UUID"),
+  id: z.uuid("id must be a valid UUID"),
+  documentId: z.uuid("documentId must be a valid UUID"),
 });
 
 export type CreateRiderInput = z.infer<typeof createRiderSchema>;

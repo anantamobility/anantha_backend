@@ -7,7 +7,7 @@ import {
 } from "./reporting.js";
 
 const uuidFilter = (field: string) =>
-  z.string().uuid(`${field} must be a valid UUID`).optional();
+  z.uuid(`${field} must be a valid UUID`).optional();
 
 export const reportFormatSchema = z.enum(["json", "csv"]);
 

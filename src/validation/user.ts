@@ -40,7 +40,7 @@ export const updateUserSchema = z
 
 export const assignUserRoleSchema = z
   .object({
-    roleId: z.string().uuid("roleId must be a valid UUID"),
+    roleId: z.uuid("roleId must be a valid UUID"),
     reason: z.string().trim().min(1).max(500).optional(),
   })
   .strict();
@@ -55,7 +55,7 @@ export const changeUserStatusSchema = z
 export const listUsersQuerySchema = paginationQuerySchema
   .extend(searchQuerySchema.shape)
   .extend({
-    roleId: z.string().uuid("roleId must be a valid UUID").optional(),
+    roleId: z.uuid("roleId must be a valid UUID").optional(),
     status: accountStatusSchema.optional(),
     sortBy: z
       .enum(["email", "phoneNumber", "status", "createdAt", "updatedAt"])

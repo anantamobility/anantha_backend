@@ -10,9 +10,9 @@ const assignmentStatusSchema = z.enum([
 
 export const deployOutSchema = z
   .object({
-    rentalId: z.string().uuid("rentalId must be a valid UUID"),
-    vehicleId: z.string().uuid("vehicleId must be a valid UUID"),
-    outHubId: z.string().uuid("outHubId must be a valid UUID"),
+    rentalId: z.uuid("rentalId must be a valid UUID"),
+    vehicleId: z.uuid("vehicleId must be a valid UUID"),
+    outHubId: z.uuid("outHubId must be a valid UUID"),
     startDate: z.coerce.date().optional(),
     startOdometer: z.number().int().min(0).optional(),
     reason: z.string().trim().min(1).max(500).optional(),
@@ -21,7 +21,7 @@ export const deployOutSchema = z
 
 export const deployInSchema = z
   .object({
-    inHubId: z.string().uuid("inHubId must be a valid UUID"),
+    inHubId: z.uuid("inHubId must be a valid UUID"),
     endOdometer: z.number().int().min(0).optional(),
   })
   .strict();
@@ -29,11 +29,11 @@ export const deployInSchema = z
 export const listDeploymentsQuerySchema = paginationQuerySchema
   .extend(searchQuerySchema.shape)
   .extend({
-    rentalId: z.string().uuid("rentalId must be a valid UUID").optional(),
-    vehicleId: z.string().uuid("vehicleId must be a valid UUID").optional(),
-    riderId: z.string().uuid("riderId must be a valid UUID").optional(),
-    outHubId: z.string().uuid("outHubId must be a valid UUID").optional(),
-    inHubId: z.string().uuid("inHubId must be a valid UUID").optional(),
+    rentalId: z.uuid("rentalId must be a valid UUID").optional(),
+    vehicleId: z.uuid("vehicleId must be a valid UUID").optional(),
+    riderId: z.uuid("riderId must be a valid UUID").optional(),
+    outHubId: z.uuid("outHubId must be a valid UUID").optional(),
+    inHubId: z.uuid("inHubId must be a valid UUID").optional(),
     status: assignmentStatusSchema.optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),

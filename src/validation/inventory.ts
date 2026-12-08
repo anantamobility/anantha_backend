@@ -37,8 +37,8 @@ const movementTypeSchema = z.enum([
 ]);
 
 const baseMovementFields = {
-  spareId: z.string().uuid("spareId must be a valid UUID"),
-  hubId: z.string().uuid("hubId must be a valid UUID"),
+  spareId: z.uuid("spareId must be a valid UUID"),
+  hubId: z.uuid("hubId must be a valid UUID"),
   quantity: positiveQuantity,
   unitCost: moneySchema(4, "unitCost").nullable().optional(),
   movedAt: z.coerce.date().optional(),
@@ -70,9 +70,9 @@ export const adjustStockSchema = z
 
 export const serviceConsumptionSchema = z
   .object({
-    serviceId: z.string().uuid("serviceId must be a valid UUID"),
-    spareId: z.string().uuid("spareId must be a valid UUID"),
-    hubId: z.string().uuid("hubId must be a valid UUID").optional(),
+    serviceId: z.uuid("serviceId must be a valid UUID"),
+    spareId: z.uuid("spareId must be a valid UUID"),
+    hubId: z.uuid("hubId must be a valid UUID").optional(),
     quantity: positiveQuantity,
     unitCost: moneySchema(4, "unitCost").nullable().optional(),
     notes: z.string().trim().min(1).max(2000).nullable().optional(),
@@ -81,9 +81,9 @@ export const serviceConsumptionSchema = z
 
 export const serviceReturnSchema = z
   .object({
-    serviceId: z.string().uuid("serviceId must be a valid UUID"),
-    spareId: z.string().uuid("spareId must be a valid UUID"),
-    hubId: z.string().uuid("hubId must be a valid UUID"),
+    serviceId: z.uuid("serviceId must be a valid UUID"),
+    spareId: z.uuid("spareId must be a valid UUID"),
+    hubId: z.uuid("hubId must be a valid UUID"),
     quantity: positiveQuantity,
     unitCost: moneySchema(4, "unitCost").nullable().optional(),
     reason: z.string().trim().min(1).max(500).optional(),
@@ -99,8 +99,8 @@ export const damagedStockSchema = z
   .strict();
 
 export const listInventoryBalancesQuerySchema = paginationQuerySchema.extend({
-  spareId: z.string().uuid("spareId must be a valid UUID").optional(),
-  hubId: z.string().uuid("hubId must be a valid UUID").optional(),
+  spareId: z.uuid("spareId must be a valid UUID").optional(),
+  hubId: z.uuid("hubId must be a valid UUID").optional(),
   lowStock: z
     .enum(["true", "false"])
     .transform((value) => value === "true")
@@ -112,9 +112,9 @@ export const listInventoryBalancesQuerySchema = paginationQuerySchema.extend({
 });
 
 export const listInventoryMovementsQuerySchema = paginationQuerySchema.extend({
-  spareId: z.string().uuid("spareId must be a valid UUID").optional(),
-  hubId: z.string().uuid("hubId must be a valid UUID").optional(),
-  serviceId: z.string().uuid("serviceId must be a valid UUID").optional(),
+  spareId: z.uuid("spareId must be a valid UUID").optional(),
+  hubId: z.uuid("hubId must be a valid UUID").optional(),
+  serviceId: z.uuid("serviceId must be a valid UUID").optional(),
   movementType: movementTypeSchema.optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
@@ -123,7 +123,7 @@ export const listInventoryMovementsQuerySchema = paginationQuerySchema.extend({
 });
 
 export const listLowStockQuerySchema = paginationQuerySchema.extend({
-  hubId: z.string().uuid("hubId must be a valid UUID").optional(),
+  hubId: z.uuid("hubId must be a valid UUID").optional(),
 });
 
 export type OpeningStockInput = z.infer<typeof openingStockSchema>;
@@ -141,10 +141,10 @@ export type ListInventoryMovementsQuery = z.infer<
 export type ListLowStockQuery = z.infer<typeof listLowStockQuerySchema>;
 
 export const spareHubParamsSchema = z.object({
-  spareId: z.string().uuid("spareId must be a valid UUID"),
-  hubId: z.string().uuid("hubId must be a valid UUID"),
+  spareId: z.uuid("spareId must be a valid UUID"),
+  hubId: z.uuid("hubId must be a valid UUID"),
 });
 
 export const spareIdParamsSchema = z.object({
-  spareId: z.string().uuid("spareId must be a valid UUID"),
+  spareId: z.uuid("spareId must be a valid UUID"),
 });

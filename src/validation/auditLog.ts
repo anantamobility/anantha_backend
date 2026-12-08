@@ -4,7 +4,7 @@ import { paginationQuerySchema, searchQuerySchema } from "./common.js";
 export const listAuditLogsQuerySchema = paginationQuerySchema
   .extend(searchQuerySchema.shape)
   .extend({
-    userId: z.string().uuid("userId must be a valid UUID").optional(),
+    userId: z.uuid("userId must be a valid UUID").optional(),
     resource: z.string().trim().min(1).max(100).optional(),
     action: z.string().trim().min(1).max(100).optional(),
     status: z.enum(["SUCCESS", "FAILURE"]).optional(),

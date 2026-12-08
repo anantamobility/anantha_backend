@@ -51,12 +51,12 @@ Rentals are created in `DRAFT`. Activation requires an active vehicle assignment
 | `b2cMode` | `AML_RIDER`, `INDIVIDUAL_RIDER` / null | Required for B2C, not allowed for B2B |
 | `b2bRiderMgmt` | `CLIENT_MANAGED`, `AML_MANAGED` / null | Required for B2B, not allowed for B2C |
 | `clientId` | UUID / null | Not allowed for B2C; required for B2B. Must be active, non-deleted |
-| `riderId` | UUID / null | Required for B2C; must be `ACTIVE` and match the client/classification |
+| `riderId` | UUID / null | Required for B2C and B2B; must be `ACTIVE` and match the client/classification |
 | `hubId` | UUID / null | Optional; must be active |
-| `rateCardId` | UUID | Required; active, non-deleted rate card. Rates, `securityDeposit` and `collectionPeriod` are copied from it |
+| `rateCardId` | UUID | Required; active, non-deleted rate card. Rates and `collectionPeriod` are copied from it |
 | `startDate` | ISO date | Required |
 | `collectionPeriod` | `WEEKLY`, `MONTHLY` | Copied from the rate card; drives due generation |
-| `securityDepositAmount` | decimal string | Required, non-negative, at most 2 decimal places |
+| `securityDepositRequired` | decimal | Copied from `Rider.securityDepositAmount`; rental create rejects a rider whose amount is `0` |
 | `billingFrequency` | `WEEKLY`, `MONTHLY` / null | Optional; defaults from the ratecard |
 | `currency` | string | Optional 3-letter ISO code; defaults from pricing or `INR` |
 | `vehicleId` | UUID / null | Optional; if supplied it is assigned immediately and the vehicle must be `IDLE` |
@@ -68,7 +68,7 @@ Rentals are created in `DRAFT`. Activation requires an active vehicle assignment
 | Field | Type | Notes |
 | --- | --- | --- |
 | `payerType` | `RIDER`, `CLIENT` | Derived: B2C -> `RIDER`, B2B -> `CLIENT` |
-| `amountRequired` | decimal | From `securityDepositAmount` |
+| `amountRequired` | decimal | Copied from the rider's security deposit amount at rental create |
 | `currency` | string | Rental currency |
 | `status` | `REQUIRED`, `PENDING_RECEIPT`, `PARTIALLY_RECEIVED`, `RECEIVED`, `PARTIALLY_REFUNDED`, `REFUNDED`, `CLOSED` | Derived from transactions |
 | `version` | integer | Optimistic lock |
@@ -83,7 +83,7 @@ Rules:
 - Refunds and adjustments never delete transactions.
 - Closing a rental does not automatically refund the remaining deposit; pass `depositRefund` explicitly.
 - Payer integrity follows the database check constraints: a `RIDER` deposit stores only `riderId`; a `CLIENT` deposit stores only `clientId`.
-- When `securityDepositAmount` is `0`, no deposit row is created. Deposit receipt/refund/adjustment calls for that rental return `409`.
+- Rental create requires a positive rider security deposit, so the deposit row is always created for a new rental.
 
 ## Migration and seed
 

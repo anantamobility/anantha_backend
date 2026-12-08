@@ -55,7 +55,6 @@ const rateCardBaseShape = {
   dailyRate: moneySchema(4, "dailyRate", { positive: true }),
   weeklyRate: moneySchema(4, "weeklyRate").nullable().optional(),
   monthlyRate: moneySchema(4, "monthlyRate").nullable().optional(),
-  securityDeposit: moneySchema(2, "securityDeposit").nullable().optional(),
   terms: z.json().nullable().optional(),
   isActive: z.boolean().optional(),
 };

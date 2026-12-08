@@ -33,7 +33,7 @@ export const paymentMethodSchema = z.enum([
 
 export const createCollectionSchema = z
   .object({
-    rentalDueId: z.string().uuid("rentalDueId must be a valid UUID"),
+    rentalDueId: z.uuid("rentalDueId must be a valid UUID"),
     amount: moneySchema(2, "amount"),
     paymentMethod: paymentMethodSchema,
     referenceNumber: z.string().trim().min(1).max(200).nullable().optional(),
@@ -46,9 +46,9 @@ export const listCollectionsQuerySchema = paginationQuerySchema
   .extend(searchQuerySchema.shape)
   .extend({
     purpose: z.enum(["RENT", "DEPOSIT"]).optional(),
-    rentalId: z.string().uuid("rentalId must be a valid UUID").optional(),
-    clientId: z.string().uuid("clientId must be a valid UUID").optional(),
-    riderId: z.string().uuid("riderId must be a valid UUID").optional(),
+    rentalId: z.uuid("rentalId must be a valid UUID").optional(),
+    clientId: z.uuid("clientId must be a valid UUID").optional(),
+    riderId: z.uuid("riderId must be a valid UUID").optional(),
     paymentMethod: paymentMethodSchema.optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),

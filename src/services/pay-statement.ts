@@ -22,7 +22,6 @@ import type {
 type Tx = Prisma.TransactionClient;
 
 const OPEN_DUE_STATUSES = ["PENDING", "PARTIALLY_PAID", "OVERDUE"] as const;
-const COLLECTIBLE_RENTAL_STATUSES = ["ACTIVE"] as const;
 
 export const payStatementLineSelect = {
   id: true,
@@ -43,6 +42,7 @@ export const payStatementSelect = {
   id: true,
   statementNumber: true,
   riderId: true,
+  rentalId: true,
   periodStart: true,
   periodEnd: true,
   status: true,
@@ -63,6 +63,7 @@ export const payStatementSelect = {
 
 export const payStatementDetailSelect = {
   ...payStatementSelect,
+  rental: { select: { id: true, rentalNumber: true } },
   rider: { select: { id: true, riderCode: true, fullName: true } },
   lines: {
     select: payStatementLineSelect,
@@ -122,12 +123,48 @@ export async function generatePayStatement(
     return await prisma.$transaction(async (tx) => {
       const rider = await assertB2CRider(tx, input.riderId);
       await tx.$queryRaw`SELECT id FROM riders WHERE id = ${rider.id} FOR UPDATE`;
+
+      const rental = await tx.rental.findUnique({
+        where: { id: input.rentalId },
+        select: {
+          id: true,
+          rentalNumber: true,
+          riderId: true,
+          rentalType: true,
+          status: true,
+          startDate: true,
+          collectionPeriod: true,
+          dailyRate: true,
+          weeklyRate: true,
+          monthlyRate: true,
+        },
+      });
+      if (!rental) {
+        throw new AppError("Rental not found", 404);
+      }
+      if (rental.riderId !== rider.id) {
+        throw new AppError("Rental does not belong to this rider", 409);
+      }
+      if (rental.rentalType !== "B2C") {
+        throw new AppError(
+          "Pay statements are only generated for B2C rentals",
+          409
+        );
+      }
+      if (rental.status !== "ACTIVE" && rental.status !== "COMPLETED") {
+        throw new AppError(
+          `Pay statements cannot be generated for a ${rental.status} rental`,
+          409
+        );
+      }
+
       const periodStart = input.periodStart;
       const periodEnd = periodStartFor(periodStart, input.cycle, 1);
 
       const existing = await tx.riderPayStatement.findFirst({
         where: {
           riderId: rider.id,
+          rentalId: rental.id,
           status: { notIn: ["REVERSED", "FAILED"] },
           periodStart: { lt: periodEnd },
           periodEnd: { gt: periodStart },
@@ -170,6 +207,7 @@ export async function generatePayStatement(
         data: {
           statementNumber: generatePayStatementNumber(),
           riderId: rider.id,
+          rentalId: rental.id,
           periodStart,
           periodEnd,
           status: "DRAFT",
@@ -179,6 +217,8 @@ export async function generatePayStatement(
           shortfallAmount: new Prisma.Decimal(0),
           requiresManualReview: false,
           calculationSnapshot: {
+            rentalId: rental.id,
+            rentalNumber: rental.rentalNumber,
             periodStart: periodStart.toISOString(),
             periodEnd: periodEnd.toISOString(),
             grossCreditsSource: "PORTAL",
@@ -231,17 +271,12 @@ export async function generatePayStatement(
       //   data: { payStatementId: payStatement.id },
       // });
 
-      const dues = await tx.rentalDue.findMany({
+      const due = await tx.rentalDue.findFirst({
         where: {
+          rentalId: rental.id,
           status: { in: [...OPEN_DUE_STATUSES] },
           outstandingAmount: { gt: 0 },
-          rental: {
-            riderId: rider.id,
-            rentalType: "B2C",
-            status: { in: [...COLLECTIBLE_RENTAL_STATUSES] },
-          },
         },
-        orderBy: [{ oldestUnpaidPeriodEnd: "asc" }, { createdAt: "asc" }, { id: "asc" }],
         select: {
           id: true,
           rentalId: true,
@@ -250,16 +285,6 @@ export async function generatePayStatement(
           oldestUnpaidPeriodEnd: true,
           billedThrough: true,
           waivers: true,
-          rental: {
-            select: {
-              rentalNumber: true,
-              startDate: true,
-              collectionPeriod: true,
-              dailyRate: true,
-              weeklyRate: true,
-              monthlyRate: true,
-            },
-          },
         },
       });
 
@@ -272,22 +297,19 @@ export async function generatePayStatement(
         amount: string;
       }> = [];
 
-      for (const due of dues) {
-        if (remaining.lte(0)) break;
-
+      if (due) {
         const outstanding = toDecimal(due.outstandingAmount);
         const applied = Prisma.Decimal.min(outstanding, remaining);
-        if (applied.lte(0)) continue;
 
         const nextCollected = toDecimal(due.amountCollected).add(applied);
         const view = buildRentalDueView({
-          rentalStartDate: due.rental.startDate,
-          period: due.rental.collectionPeriod,
+          rentalStartDate: rental.startDate,
+          period: rental.collectionPeriod,
           billedThrough: due.billedThrough,
           rates: {
-            dailyRate: due.rental.dailyRate,
-            weeklyRate: due.rental.weeklyRate,
-            monthlyRate: due.rental.monthlyRate,
+            dailyRate: rental.dailyRate,
+            weeklyRate: rental.weeklyRate,
+            monthlyRate: rental.monthlyRate,
           },
           amountCollected: nextCollected,
           waivers: due.waivers,
@@ -328,7 +350,7 @@ export async function generatePayStatement(
         await recordLedgerEntry(
           tx,
           {
-            rentalId: due.rentalId,
+            rentalId: rental.id,
             entryType: "COLLECTION_RECEIVED",
             direction: "CREDIT",
             amount: applied,
@@ -348,11 +370,11 @@ export async function generatePayStatement(
             direction: "DEBIT",
             amount: applied,
             occurredAt: now,
-            description: `Rent deducted for rental ${due.rental.rentalNumber}`,
+            description: `Rent deducted for rental ${rental.rentalNumber}`,
             sourceType: "RiderPayStatement",
             sourceId: payStatement.id,
             payStatementId: payStatement.id,
-            rentalId: due.rentalId,
+            rentalId: rental.id,
           },
           actor.userId
         );
@@ -363,8 +385,8 @@ export async function generatePayStatement(
             lineType: "RENT_DEDUCTION",
             direction: "DEBIT",
             amount: applied,
-            description: `Rent deducted for rental ${due.rental.rentalNumber}`,
-            rentalId: due.rentalId,
+            description: `Rent deducted for rental ${rental.rentalNumber}`,
+            rentalId: rental.id,
             ledgerEntryId: deduction.id,
             referenceType: "RentalDue",
             referenceId: due.id,
@@ -379,7 +401,7 @@ export async function generatePayStatement(
         remaining = remaining.sub(applied);
         rentAllocations.push({
           dueId: due.id,
-          rentalId: due.rentalId,
+          rentalId: rental.id,
           amount: applied.toString(),
         });
       }
@@ -428,6 +450,12 @@ export async function generatePayStatement(
           if (deposit.riderId !== rider.id) {
             throw new AppError(
               "Security deposit does not belong to this rider",
+              409
+            );
+          }
+          if (deposit.rentalId !== rental.id) {
+            throw new AppError(
+              "Security deposit belongs to another rental",
               409
             );
           }
@@ -660,6 +688,7 @@ export async function listPayStatements(query: ListPayStatementsQuery) {
   const where: Prisma.RiderPayStatementWhereInput = {};
 
   if (query.riderId) where.riderId = query.riderId;
+  if (query.rentalId) where.rentalId = query.rentalId;
   if (query.status) where.status = query.status;
   if (query.from || query.to) {
     where.periodStart = {};

@@ -44,8 +44,8 @@ export const manualDeductionSchema = z
     lineType: z.enum(["DEPOSIT_DEDUCTION", "OTHER_DEDUCTION"]),
     amount: moneySchema(2, "amount"),
     description: z.string().trim().min(1).max(500),
-    rentalId: z.string().uuid("rentalId must be a valid UUID").nullable().optional(),
-    depositId: z.string().uuid("depositId must be a valid UUID").optional(),
+    rentalId: z.uuid("rentalId must be a valid UUID").nullable().optional(),
+    depositId: z.uuid("depositId must be a valid UUID").optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -67,7 +67,8 @@ export const manualDeductionSchema = z
 
 export const generatePayStatementSchema = z
   .object({
-    riderId: z.string().uuid("riderId must be a valid UUID"),
+    riderId: z.uuid("riderId must be a valid UUID"),
+    rentalId: z.uuid("rentalId must be a valid UUID"),
     periodStart: istDateSchema,
     cycle: payoutCycleSchema.default("WEEKLY"),
     grossCredits: moneySchema(2, "grossCredits"),
@@ -86,7 +87,8 @@ export const generatePayStatementSchema = z
 export const listPayStatementsQuerySchema = paginationQuerySchema
   .extend(searchQuerySchema.shape)
   .extend({
-    riderId: z.string().uuid("riderId must be a valid UUID").optional(),
+    riderId: z.uuid("riderId must be a valid UUID").optional(),
+    rentalId: z.uuid("rentalId must be a valid UUID").optional(),
     status: payStatementStatusSchema.optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),

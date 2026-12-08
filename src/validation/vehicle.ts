@@ -11,7 +11,7 @@ export const vehicleStatusSchema = z.enum([
 ]);
 
 const optionalNullableUuid = (field: string) =>
-  z.string().uuid(`${field} must be a valid UUID`).nullable().optional();
+  z.uuid(`${field} must be a valid UUID`).nullable().optional();
 
 const optionalNullableString = (max: number) =>
   z.string().trim().min(1).max(max).nullable().optional();
@@ -100,7 +100,7 @@ export const listVehiclesQuerySchema = paginationQuerySchema
   .extend(searchQuerySchema.shape)
   .extend({
     status: vehicleStatusSchema.optional(),
-    hubId: z.string().uuid("hubId must be a valid UUID").optional(),
+    hubId: z.uuid("hubId must be a valid UUID").optional(),
     make: z.string().trim().min(1).max(100).optional(),
     model: z.string().trim().min(1).max(100).optional(),
     isActive: z

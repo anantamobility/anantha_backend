@@ -96,7 +96,7 @@ const optionalCount = z.number().int().min(0).nullable().optional();
 
 const clientContractBaseShape = {
   contractNumber: z.string().trim().min(1).max(50),
-  hubId: z.string().uuid("hubId must be a valid UUID").nullable().optional(),
+  hubId: z.uuid("hubId must be a valid UUID").nullable().optional(),
   riderManagement: z.enum(["CLIENT_MANAGED", "AML_MANAGED"]),
   startDate: z.coerce.date(),
   endDate: z.coerce.date().nullable().optional(),
@@ -134,7 +134,7 @@ export const updateClientContractSchema = z
   .strict();
 
 export const clientContractParamsSchema = idParamSchema.extend({
-  contractId: z.string().uuid("contractId must be a valid UUID"),
+  contractId: z.uuid("contractId must be a valid UUID"),
 });
 
 export type CreateClientInput = z.infer<typeof createClientSchema>;

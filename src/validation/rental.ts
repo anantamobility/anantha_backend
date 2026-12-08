@@ -41,7 +41,7 @@ function moneySchema(
 }
 
 const optionalNullableUuid = (field: string) =>
-  z.string().uuid(`${field} must be a valid UUID`).nullable().optional();
+  z.uuid(`${field} must be a valid UUID`).nullable().optional();
 
 const optionalNullableString = (max: number) =>
   z.string().trim().min(1).max(max).nullable().optional();
@@ -53,9 +53,9 @@ const createRentalBaseSchema = z
     b2bRiderMgmt: b2bRiderMgmtSchema.nullable().optional(),
     clientId: optionalNullableUuid("clientId"),
     riderId: optionalNullableUuid("riderId"),
-    hubId: z.string().uuid("hubId must be a valid UUID"),
-    vehicleId: z.string().uuid("vehicleId must be a valid UUID"),
-    rateCardId: z.string().uuid("rateCardId must be a valid UUID"),
+    hubId: z.uuid("hubId must be a valid UUID"),
+    vehicleId: z.uuid("vehicleId must be a valid UUID"),
+    rateCardId: z.uuid("rateCardId must be a valid UUID"),
     startDate: z.coerce.date(),
     notes: optionalNullableString(2000),
   })
@@ -117,6 +117,13 @@ function validateRentalClassification(
         message: "clientId is required for B2B rentals",
       });
     }
+    if (!value.riderId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["riderId"],
+        message: "riderId is required for B2B rentals",
+      });
+    }
     if (value.b2cMode) {
       ctx.addIssue({
         code: "custom",
@@ -137,9 +144,9 @@ export const listRentalsQuerySchema = paginationQuerySchema
   .extend({
     rentalType: rentalTypeSchema.optional(),
     status: rentalStatusSchema.optional(),
-    clientId: z.string().uuid("clientId must be a valid UUID").optional(),
-    riderId: z.string().uuid("riderId must be a valid UUID").optional(),
-    hubId: z.string().uuid("hubId must be a valid UUID").optional(),
+    clientId: z.uuid("clientId must be a valid UUID").optional(),
+    riderId: z.uuid("riderId must be a valid UUID").optional(),
+    hubId: z.uuid("hubId must be a valid UUID").optional(),
     collectionPeriod: collectionPeriodSchema.optional(),
     sortBy: z
       .enum([

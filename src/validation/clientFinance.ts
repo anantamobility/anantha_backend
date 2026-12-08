@@ -4,7 +4,7 @@ import { paymentMethodSchema } from "./collection.js";
 
 export const listClientCollectionsQuerySchema = paginationQuerySchema.extend({
   paymentMethod: paymentMethodSchema.optional(),
-  rentalId: z.string().uuid("rentalId must be a valid UUID").optional(),
+  rentalId: z.uuid("rentalId must be a valid UUID").optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   sortBy: z
