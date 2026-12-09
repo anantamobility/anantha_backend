@@ -11,6 +11,7 @@ import {
   RIDER_STATUS_TRANSITIONS,
 } from "./user.js";
 import { generateRiderId } from "../utils/idGenerator.js";
+import { syncRiderDepositAmount } from "./depositLedger.js";
 import type {
   ChangeRiderStatusInput,
   CreateRiderInput,
@@ -226,6 +227,11 @@ export async function createRider(
         data,
         select: riderDetailSelect,
       });
+      await syncRiderDepositAmount(
+        tx,
+        rider.id,
+        new Prisma.Decimal(input.securityDepositAmount ?? 0)
+      );
       const { address: _address, ...riderAudit } = rider;
 
       await logAudit({
@@ -427,6 +433,14 @@ export async function updateRider(
         data,
         select: riderDetailSelect,
       });
+
+      if (input.securityDepositAmount !== undefined) {
+        await syncRiderDepositAmount(
+          tx,
+          rider.id,
+          new Prisma.Decimal(input.securityDepositAmount ?? 0)
+        );
+      }
 
       const { address: _oldAddress, ...riderBefore } = existing;
       const { address: _newAddress, ...riderAfter } = rider;

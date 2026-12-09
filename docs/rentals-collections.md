@@ -14,7 +14,7 @@ Client 1 --- * Rental * --- 1 Rider (optional)
 ```
 
 - A `Rental` is the operational contract. Pricing is frozen in `rateSnapshot` at creation.
-- A rental has at most one security deposit (`Deposit.rentalId` is unique).
+- A rider has one security deposit (`Deposit.riderId` is unique). It is not owned by a rental or a client.
 - A deposit balance is derived from its transactions; the `Deposit` row stores status and required amount only.
 - Rent charges are materialised as `RentalCollectionDue` periods.
 - A `Collection` records money received. When cleared it is allocated oldest-first across open dues.
@@ -67,27 +67,28 @@ Rentals are created in `DRAFT`. Activation requires an active vehicle assignment
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `payerType` | `RIDER`, `CLIENT` | Derived: B2C -> `RIDER`, B2B -> `CLIENT` |
-| `amountRequired` | decimal | Copied from the rider's security deposit amount at rental create |
-| `currency` | string | Rental currency |
+| `riderId` | UUID | Unique; the deposit belongs to the rider |
+| `payerType` | `RIDER`, `CLIENT` | Chosen per receipt, not stored on the deposit. `CLIENT` requires the rider to have a client |
+| `amountRequired` | decimal | Copied from the rider's security deposit amount; synced only while balance is 0 |
 | `status` | `REQUIRED`, `PENDING_RECEIPT`, `PARTIALLY_RECEIVED`, `RECEIVED`, `PARTIALLY_REFUNDED`, `REFUNDED`, `CLOSED` | Derived from transactions |
-| `version` | integer | Optimistic lock |
 
-`DepositTransaction` fields: `type` (`RECEIPT`, `REFUND`, `ADJUSTMENT`), `direction` (`CREDIT`, `DEBIT`), `amount`, `reference`, `reason`, `authorizedById`, `idempotencyKey`, `createdAt`.
+`DepositLedger` fields: `type` (`RECEIPT`, `REFUND`, `DEDUCTION`), `direction` (`CREDIT`, `DEBIT`), `amount`, `reference`, `reason`, `authorizedById`, `collectionId`, `payStatementId`, `createdAt`.
 
 Rules:
 
-- Receipts are credits; refunds and debit adjustments reduce the balance.
+- One deposit row per rider, created when the rider's security deposit amount is set.
+- Receipts and refunds require at least one `ACTIVE` rental for the rider.
+- A client-paid receipt writes a `Collection` with `payerType CLIENT` and the rider's `clientId`.
 - A debit may not exceed the current balance.
-- `referenceNumber`/`reference` or an explicit `idempotencyKey` deduplicates requests.
-- Refunds and adjustments never delete transactions.
-- Closing a rental does not automatically refund the remaining deposit; pass `depositRefund` explicitly.
-- Payer integrity follows the database check constraints: a `RIDER` deposit stores only `riderId`; a `CLIENT` deposit stores only `clientId`.
-- Rental create requires a positive rider security deposit, so the deposit row is always created for a new rental.
+- An explicit `idempotencyKey` deduplicates requests.
+- Refunds and deductions never delete transactions.
+- The rider's `securityDepositAmount` can only change while the deposit balance is 0; the deposit's `amountRequired` follows it.
+- Rental close requires a deposit balance of 0: `Refund the security deposit before closing the rental`. Close no longer accepts `depositRefund`.
+- `GET/POST /rentals/:id/deposit*` remain as aliases resolving through the rental's rider.
 
 ## Migration and seed
 
-Before upgrading an existing database, confirm there is at most one deposit per `rentalId`; the migration adds a unique index on `deposits.rentalId`.
+Before upgrading an existing database, consolidate deposits per rider; the migration makes `deposits.riderId` unique and drops `rentalId`, `clientId` and `payerType`.
 
 ```bash
 psql "$DATABASE_URL" -c 'SELECT "rentalId", COUNT(*) FROM deposits WHERE "rentalId" IS NOT NULL GROUP BY "rentalId" HAVING COUNT(*) > 1;'

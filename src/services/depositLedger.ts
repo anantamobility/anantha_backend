@@ -13,10 +13,7 @@ type Tx = Prisma.TransactionClient;
 
 export const depositSelect = {
   id: true,
-  payerType: true,
-  clientId: true,
   riderId: true,
-  rentalId: true,
   amountRequired: true,
   status: true,
   dueDate: true,
@@ -67,59 +64,9 @@ async function depositTotals(tx: Tx, depositId: string) {
   );
 }
 
-export async function getOrCreateDepositForRental(tx: Tx, rentalId: string) {
-  const existing = await tx.deposit.findUnique({
-    where: { rentalId },
-    select: { ...depositSelect, amountRequired: true },
-  });
-  if (existing) return existing;
-
-  const rental = await tx.rental.findUnique({
-    where: { id: rentalId },
-    select: {
-      id: true,
-      rentalType: true,
-      clientId: true,
-      riderId: true,
-      startDate: true,
-      securityDepositRequired: true,
-    },
-  });
-
-  if (!rental) {
-    throw new AppError("Rental not found", 404);
-  }
-
-  const amountRequired = toDecimal(rental.securityDepositRequired);
-
-  if (amountRequired.lte(0)) {
-    throw new AppError(
-      "Security deposit is not required for this rental",
-      409
-    );
-  }
-
-  const isRiderPayer = rental.rentalType === "B2C";
-
-  return tx.deposit.upsert({
-    where: { rentalId },
-    create: {
-      payerType: isRiderPayer ? "RIDER" : "CLIENT",
-      clientId: isRiderPayer ? null : rental.clientId,
-      riderId: isRiderPayer ? rental.riderId : null,
-      rentalId: rental.id,
-      amountRequired,
-      status: "REQUIRED",
-      dueDate: rental.startDate,
-    },
-    update: {},
-    select: { ...depositSelect, amountRequired: true },
-  });
-}
-
-export async function getDepositBalanceByRental(tx: Tx, rentalId: string) {
+export async function getDepositBalanceByRider(tx: Tx, riderId: string) {
   const deposit = await tx.deposit.findUnique({
-    where: { rentalId },
+    where: { riderId },
     select: { id: true },
   });
   if (!deposit) {
@@ -132,13 +79,114 @@ export async function getDepositBalanceByRental(tx: Tx, rentalId: string) {
   return depositTotals(tx, deposit.id);
 }
 
+export async function getDepositBalanceByDeposit(tx: Tx, depositId: string) {
+  return depositTotals(tx, depositId);
+}
+
+export async function getOrCreateDepositForRider(tx: Tx, riderId: string) {
+  const existing = await tx.deposit.findUnique({
+    where: { riderId },
+    select: depositSelect,
+  });
+  if (existing) return existing;
+
+  const rider = await tx.rider.findUnique({
+    where: { id: riderId },
+    select: { securityDepositAmount: true },
+  });
+  if (!rider) {
+    throw new AppError("Rider not found", 404);
+  }
+
+  const amountRequired = toDecimal(rider.securityDepositAmount);
+  if (amountRequired.lte(0)) {
+    throw new AppError(
+      "Security deposit is not set for this rider",
+      409
+    );
+  }
+
+  return tx.deposit.upsert({
+    where: { riderId },
+    create: { riderId, amountRequired, status: "REQUIRED" },
+    update: {},
+    select: depositSelect,
+  });
+}
+
+/**
+ * Keep the rider deposit's required amount in step with the rider record.
+ * The amount can only change while nothing is held; a refunded deposit may
+ * be re-priced for the next rental.
+ */
+export async function syncRiderDepositAmount(
+  tx: Tx,
+  riderId: string,
+  amountRequired: Prisma.Decimal
+) {
+  const existing = await tx.deposit.findUnique({
+    where: { riderId },
+    select: { id: true, amountRequired: true },
+  });
+
+  if (!existing) {
+    if (amountRequired.lte(0)) return null;
+    return tx.deposit.create({
+      data: { riderId, amountRequired, status: "REQUIRED" },
+      select: depositSelect,
+    });
+  }
+
+  if (toDecimal(existing.amountRequired).eq(amountRequired)) {
+    return existing;
+  }
+
+  const totals = await depositTotals(tx, existing.id);
+  if (totals.balance.gt(0)) {
+    throw new AppError(
+      "Security deposit has a balance; refund it before changing the amount",
+      409
+    );
+  }
+
+  return tx.deposit.update({
+    where: { id: existing.id },
+    data: { amountRequired },
+    select: depositSelect,
+  });
+}
+
+async function assertActiveRental(tx: Tx, riderId: string) {
+  const active = await tx.rental.count({
+    where: { riderId, status: "ACTIVE" },
+  });
+  if (active === 0) {
+    throw new AppError("No active rental for this rider", 409);
+  }
+}
+
+async function riderIdForRental(tx: Tx, rentalId: string) {
+  const rental = await tx.rental.findUnique({
+    where: { id: rentalId },
+    select: { riderId: true },
+  });
+  if (!rental) {
+    throw new AppError("Rental not found", 404);
+  }
+  if (!rental.riderId) {
+    throw new AppError("Rental has no rider", 409);
+  }
+  return rental.riderId;
+}
+
 export async function recordDepositLedgerEntry(
   tx: Tx,
   input: {
-    rentalId: string;
+    riderId: string;
     type: "RECEIPT" | "REFUND" | "DEDUCTION";
     direction: "CREDIT" | "DEBIT";
     amount: Prisma.Decimal;
+    payerType?: "RIDER" | "CLIENT";
     paymentMethod?: PaymentMethod;
     reference?: string | null;
     reason?: string | null;
@@ -147,7 +195,7 @@ export async function recordDepositLedgerEntry(
     actor: AuditActor;
   }
 ) {
-  const deposit = await getOrCreateDepositForRental(tx, input.rentalId);
+  const deposit = await getOrCreateDepositForRider(tx, input.riderId);
 
   if (input.direction === "DEBIT") {
     await tx.$queryRaw`SELECT id FROM deposits WHERE id = ${deposit.id} FOR UPDATE`;
@@ -170,15 +218,31 @@ export async function recordDepositLedgerEntry(
   }
 
   const receivedAt = input.occurredAt ?? new Date();
+  const payerType = input.payerType ?? "RIDER";
+
+  let clientId: string | null = null;
+  if (input.type === "RECEIPT" && !payrollReceipt && payerType === "CLIENT") {
+    const rider = await tx.rider.findUnique({
+      where: { id: input.riderId },
+      select: { clientId: true },
+    });
+    if (!rider?.clientId) {
+      throw new AppError(
+        "Rider is not linked to a client, so the client cannot pay the deposit",
+        409
+      );
+    }
+    clientId = rider.clientId;
+  }
 
   const collection =
     input.type === "RECEIPT" && !payrollReceipt
       ? await tx.collection.create({
           data: {
             purpose: "DEPOSIT",
-            payerType: deposit.payerType,
-            clientId: deposit.clientId,
-            riderId: deposit.riderId,
+            payerType,
+            clientId,
+            riderId: clientId ? null : input.riderId,
             rentalDueId: null,
             amount: input.amount,
             paymentMethod: input.paymentMethod!,
@@ -241,9 +305,10 @@ export async function recordDepositLedgerEntry(
     resource: "Deposit",
     resourceId: deposit.id,
     newData: {
-      rentalId: input.rentalId,
+      riderId: input.riderId,
       type: input.type,
       direction: input.direction,
+      payerType: input.type === "RECEIPT" ? payerType : null,
       amount: input.amount,
       reference: input.reference ?? null,
       reason: input.reason ?? null,
@@ -266,6 +331,27 @@ export async function recordDepositLedgerEntry(
   };
 }
 
+async function receive(
+  tx: Tx,
+  riderId: string,
+  input: ReceiveDepositInput,
+  actor: AuditActor
+) {
+  await assertActiveRental(tx, riderId);
+  return recordDepositLedgerEntry(tx, {
+    riderId,
+    type: "RECEIPT",
+    direction: "CREDIT",
+    amount: new Prisma.Decimal(input.amount),
+    payerType: input.payerType ?? "RIDER",
+    paymentMethod: input.paymentMethod,
+    reference: input.reference ?? null,
+    reason: input.reason ?? null,
+    occurredAt: input.receivedAt,
+    actor,
+  });
+}
+
 export async function receiveDeposit(
   rentalId: string,
   input: ReceiveDepositInput,
@@ -273,21 +359,57 @@ export async function receiveDeposit(
 ) {
   try {
     return await prisma.$transaction(async (tx) =>
-      recordDepositLedgerEntry(tx, {
-        rentalId,
-        type: "RECEIPT",
-        direction: "CREDIT",
-        amount: new Prisma.Decimal(input.amount),
-        paymentMethod: input.paymentMethod,
-        reference: input.reference ?? null,
-        reason: input.reason ?? null,
-        occurredAt: input.receivedAt,
-        actor,
-      })
+      receive(tx, await riderIdForRental(tx, rentalId), input, actor)
     );
   } catch (err) {
     throw AppError.fromPrisma(err, "This deposit transaction already exists") ?? err;
   }
+}
+
+export async function receiveRiderDeposit(
+  riderId: string,
+  input: ReceiveDepositInput,
+  actor: AuditActor
+) {
+  try {
+    return await prisma.$transaction(async (tx) =>
+      receive(tx, riderId, input, actor)
+    );
+  } catch (err) {
+    throw AppError.fromPrisma(err, "This deposit transaction already exists") ?? err;
+  }
+}
+
+async function refund(
+  tx: Tx,
+  riderId: string,
+  input: RefundDepositInput,
+  actor: AuditActor
+) {
+  await assertActiveRental(tx, riderId);
+
+  const deduction = input.deduction
+    ? await recordDepositLedgerEntry(tx, {
+        riderId,
+        type: "DEDUCTION",
+        direction: "DEBIT",
+        amount: new Prisma.Decimal(input.deduction.amount),
+        reason: input.deduction.reason,
+        actor,
+      })
+    : null;
+
+  const refund = await recordDepositLedgerEntry(tx, {
+    riderId,
+    type: "REFUND",
+    direction: "DEBIT",
+    amount: new Prisma.Decimal(input.amount),
+    reference: input.reference ?? null,
+    reason: input.reason ?? null,
+    actor,
+  });
+
+  return { ...refund, deduction: deduction?.transaction ?? null };
 }
 
 export async function refundDeposit(
@@ -296,46 +418,36 @@ export async function refundDeposit(
   actor: AuditActor
 ) {
   try {
-    return await prisma.$transaction(async (tx) => {
-      const deduction = input.deduction
-        ? await recordDepositLedgerEntry(tx, {
-            rentalId,
-            type: "DEDUCTION",
-            direction: "DEBIT",
-            amount: new Prisma.Decimal(input.deduction.amount),
-            reason: input.deduction.reason,
-            actor,
-          })
-        : null;
-
-      const refund = await recordDepositLedgerEntry(tx, {
-        rentalId,
-        type: "REFUND",
-        direction: "DEBIT",
-        amount: new Prisma.Decimal(input.amount),
-        reference: input.reference ?? null,
-        reason: input.reason ?? null,
-        actor,
-      });
-
-      return { ...refund, deduction: deduction?.transaction ?? null };
-    });
+    return await prisma.$transaction(async (tx) =>
+      refund(tx, await riderIdForRental(tx, rentalId), input, actor)
+    );
   } catch (err) {
     throw AppError.fromPrisma(err, "This deposit transaction already exists") ?? err;
   }
 }
 
-export async function getRentalDeposit(rentalId: string) {
+export async function refundRiderDeposit(
+  riderId: string,
+  input: RefundDepositInput,
+  actor: AuditActor
+) {
+  try {
+    return await prisma.$transaction(async (tx) =>
+      refund(tx, riderId, input, actor)
+    );
+  } catch (err) {
+    throw AppError.fromPrisma(err, "This deposit transaction already exists") ?? err;
+  }
+}
+
+async function depositResponse(riderId: string) {
   const deposit = await prisma.deposit.findUnique({
-    where: { rentalId },
+    where: { riderId },
     select: depositSelect,
   });
 
   if (!deposit) {
-    throw new AppError(
-      "Security deposit not found for this rental",
-      404
-    );
+    throw new AppError("Security deposit not found for this rider", 404);
   }
 
   const totals = await prisma.$transaction(async (tx) =>
@@ -348,6 +460,23 @@ export async function getRentalDeposit(rentalId: string) {
     totalCredits: totals.credits,
     totalDebits: totals.debits,
   };
+}
+
+export async function getRiderDeposit(riderId: string) {
+  return depositResponse(riderId);
+}
+
+export async function getRentalDeposit(rentalId: string) {
+  const rental = await prisma.rental.findUnique({
+    where: { id: rentalId },
+    select: { riderId: true },
+  });
+
+  if (!rental?.riderId) {
+    throw new AppError("Security deposit not found for this rental", 404);
+  }
+
+  return depositResponse(rental.riderId);
 }
 
 export async function getDepositLedger(

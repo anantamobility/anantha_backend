@@ -160,17 +160,8 @@ export const listRentalsQuerySchema = paginationQuerySchema
     sortOrder: z.enum(["asc", "desc"]).default("desc"),
   });
 
-const refundSchema = z
-  .object({
-    amount: moneySchema(2, "amount", { positive: true }),
-    reference: z.string().trim().min(1).max(200).optional(),
-    reason: z.string().trim().min(1).max(500).optional(),
-  })
-  .strict();
-
 export const closeRentalSchema = z
   .object({
-    depositRefund: refundSchema.nullable().optional(),
     notes: z.string().trim().min(1).max(2000).optional(),
   })
   .strict()

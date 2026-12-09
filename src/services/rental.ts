@@ -4,9 +4,8 @@ import prisma from "../database/prismaClient.js";
 import { AppError } from "../utils/errors.js";
 import { logAudit, type AuditActor } from "../utils/log.js";
 import {
-  getDepositBalanceByRental,
-  getOrCreateDepositForRental,
-  recordDepositLedgerEntry,
+  getDepositBalanceByRider,
+  syncRiderDepositAmount,
 } from "./depositLedger.js";
 import {
   generateRentalDues,
@@ -463,7 +462,11 @@ export async function createRental(
       });
 
       if (toDecimal(rental.securityDepositRequired).gt(0)) {
-        await getOrCreateDepositForRental(tx, rental.id);
+        await syncRiderDepositAmount(
+          tx,
+          rider.id,
+          toDecimal(rental.securityDepositRequired)
+        );
       }
 
       await assignVehicleWithinTransaction(
@@ -590,6 +593,7 @@ export async function closeRental(
           rentalNumber: true,
           status: true,
           hubId: true,
+          riderId: true,
           startDate: true,
           endDate: true,
           notes: true,
@@ -608,6 +612,16 @@ export async function closeRental(
         );
       }
 
+      if (rental.riderId) {
+        const depositBalance = await getDepositBalanceByRider(tx, rental.riderId);
+        if (depositBalance.balance.gt(0)) {
+          throw new AppError(
+            "Refund the security deposit before closing the rental",
+            409
+          );
+        }
+      }
+
       const activeDeployments = await tx.vehicleDeployment.count({
         where: { rentalId: rental.id, status: "ACTIVE" },
       });
@@ -624,20 +638,14 @@ export async function closeRental(
         actor,
       });
 
-      if (input.depositRefund) {
-        await recordDepositLedgerEntry(tx, {
-          rentalId: rental.id,
-          type: "REFUND",
-          direction: "DEBIT",
-          amount: new Prisma.Decimal(input.depositRefund.amount),
-          reference: input.depositRefund.reference ?? null,
-          reason: input.depositRefund.reason ?? "Rental closure refund",
-          actor,
-        });
-      }
-
       const financialSummary = await getRentalFinancialSummary(tx, rental.id);
-      const depositTotals = await getDepositBalanceByRental(tx, rental.id);
+      const depositTotals = rental.riderId
+        ? await getDepositBalanceByRider(tx, rental.riderId)
+        : {
+            credits: new Prisma.Decimal(0),
+            debits: new Prisma.Decimal(0),
+            balance: new Prisma.Decimal(0),
+          };
 
       const closedAt = new Date();
       const statementSnapshot = {

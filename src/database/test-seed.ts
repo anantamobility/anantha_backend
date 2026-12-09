@@ -82,7 +82,7 @@ async function main() {
     "rider.b2c.test@example.com",
     riderRole.id
   );
-  await prisma.rider.upsert({
+  const b2cRider = await prisma.rider.upsert({
     where: { riderCode: "R-TEST-B2C" },
     update: {
       userId: b2cUser.id,
@@ -100,6 +100,16 @@ async function main() {
       securityDepositAmount: "2000",
       onboardedAt: new Date(),
     },
+    select: { id: true },
+  });
+  await prisma.deposit.upsert({
+    where: { riderId: b2cRider.id },
+    update: {},
+    create: {
+      riderId: b2cRider.id,
+      amountRequired: "2000",
+      status: "REQUIRED",
+    },
   });
 
   const b2bUser = await upsertUser(
@@ -107,7 +117,7 @@ async function main() {
     "rider.b2b.test@example.com",
     riderRole.id
   );
-  await prisma.rider.upsert({
+  const b2bRider = await prisma.rider.upsert({
     where: { riderCode: "R-TEST-B2B" },
     update: {
       userId: b2bUser.id,
@@ -126,6 +136,16 @@ async function main() {
       hubId: hub.id,
       securityDepositAmount: "2000",
       onboardedAt: new Date(),
+    },
+    select: { id: true },
+  });
+  await prisma.deposit.upsert({
+    where: { riderId: b2bRider.id },
+    update: {},
+    create: {
+      riderId: b2bRider.id,
+      amountRequired: "2000",
+      status: "REQUIRED",
     },
   });
 

@@ -102,7 +102,7 @@ afterAll(async () => {
       await tx.rentalDue.deleteMany({ where: { rentalId } });
 
       const deposits = await tx.deposit.findMany({
-        where: { rentalId },
+        where: { riderId: rider.id },
         select: { id: true },
       });
       const depositIds = deposits.map((deposit) => deposit.id);
@@ -383,6 +383,63 @@ describe("rental dues + collections", () => {
     expect(res.status, res.text).toBe(400);
   });
 
+  it("records a deposit refund with a retained deduction", async () => {
+    const received = await request(app)
+      .post(`/riders/${rider.id}/deposit/receive`)
+      .set("authorization", `Bearer ${token}`)
+      .set("idempotency-key", `smoke-deposit-receive-${rentalId}`)
+      .send({ amount: "2000", paymentMethod: "CASH" });
+
+    expect(received.status, received.text).toBe(201);
+
+    const lockedRider = await request(app)
+      .patch(`/riders/${rider.id}`)
+      .set("authorization", `Bearer ${token}`)
+      .send({ securityDepositAmount: "2500" });
+    expect(lockedRider.status, lockedRider.text).toBe(409);
+
+    const blockedClose = await request(app)
+      .patch(`/rentals/${rentalId}/close`)
+      .set("authorization", `Bearer ${token}`)
+      .send({});
+    expect(blockedClose.status, blockedClose.text).toBe(409);
+    expect(blockedClose.body.message).toContain(
+      "Refund the security deposit"
+    );
+
+    const refunded = await request(app)
+      .post(`/rentals/${rentalId}/deposit/refund`)
+      .set("authorization", `Bearer ${token}`)
+      .set("idempotency-key", `smoke-deposit-refund-${rentalId}`)
+      .send({
+        amount: "1500",
+        deduction: { amount: "500", reason: "vehicle damage" },
+      });
+
+    expect(refunded.status, refunded.text).toBe(201);
+    expect(money(refunded.body.data.balance)).toBe("0.00");
+    expect(money(refunded.body.data.deduction.amount)).toBe("500.00");
+    expect(refunded.body.data.transaction.type).toBe("REFUND");
+    expect(refunded.body.data.deposit.status).toBe("REFUNDED");
+
+    const ledger = await request(app)
+      .get(`/deposits/${refunded.body.data.deposit.id}/ledger`)
+      .set("authorization", `Bearer ${token}`);
+
+    expect(ledger.status, ledger.text).toBe(200);
+    const types = (ledger.body.data.transactions as { type: string }[]).map(
+      (transaction) => transaction.type
+    );
+    expect(types.filter((type) => type === "REFUND")).toHaveLength(1);
+    expect(types.filter((type) => type === "DEDUCTION")).toHaveLength(1);
+
+    const unlockedRider = await request(app)
+      .patch(`/riders/${rider.id}`)
+      .set("authorization", `Bearer ${token}`)
+      .send({ securityDepositAmount: "2500" });
+    expect(unlockedRider.status, unlockedRider.text).toBe(200);
+  });
+
   it("closes at the current moment and bills the partial days", async () => {
     const deployment = await prisma.vehicleDeployment.findFirst({
       where: { rentalId, status: "ACTIVE" },
@@ -442,39 +499,4 @@ describe("rental dues + collections", () => {
     expect(collections).toBe(2);
   });
 
-  it("records a deposit refund with a retained deduction", async () => {
-    const received = await request(app)
-      .post(`/rentals/${rentalId}/deposit/receive`)
-      .set("authorization", `Bearer ${token}`)
-      .set("idempotency-key", `smoke-deposit-receive-${rentalId}`)
-      .send({ amount: "2000", paymentMethod: "CASH" });
-
-    expect(received.status, received.text).toBe(201);
-
-    const refunded = await request(app)
-      .post(`/rentals/${rentalId}/deposit/refund`)
-      .set("authorization", `Bearer ${token}`)
-      .set("idempotency-key", `smoke-deposit-refund-${rentalId}`)
-      .send({
-        amount: "1500",
-        deduction: { amount: "500", reason: "vehicle damage" },
-      });
-
-    expect(refunded.status, refunded.text).toBe(201);
-    expect(money(refunded.body.data.balance)).toBe("0.00");
-    expect(money(refunded.body.data.deduction.amount)).toBe("500.00");
-    expect(refunded.body.data.transaction.type).toBe("REFUND");
-    expect(refunded.body.data.deposit.status).toBe("REFUNDED");
-
-    const ledger = await request(app)
-      .get(`/deposits/${refunded.body.data.deposit.id}/ledger`)
-      .set("authorization", `Bearer ${token}`);
-
-    expect(ledger.status, ledger.text).toBe(200);
-    const types = (ledger.body.data.transactions as { type: string }[]).map(
-      (transaction) => transaction.type
-    );
-    expect(types.filter((type) => type === "REFUND")).toHaveLength(1);
-    expect(types.filter((type) => type === "DEDUCTION")).toHaveLength(1);
-  });
 });

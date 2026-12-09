@@ -310,7 +310,7 @@ export async function deleteClient(id: string, actor: AuditActor) {
 
       const openDeposits = await tx.deposit.count({
         where: {
-          clientId: id,
+          rider: { clientId: id },
           status: {
             notIn: [
               DepositStatus.REFUNDED,

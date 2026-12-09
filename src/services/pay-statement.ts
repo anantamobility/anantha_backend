@@ -10,7 +10,7 @@ import {
 } from "./rental-schedule.js";
 import { assertB2CRider, recordLedgerEntry } from "./ledger.js";
 import {
-  getDepositBalanceByRental,
+  getDepositBalanceByDeposit,
   recordDepositLedgerEntry,
 } from "./depositLedger.js";
 import type {
@@ -438,13 +438,12 @@ export async function generatePayStatement(
             where: { id: deduction.depositId! },
             select: {
               id: true,
-              rentalId: true,
               riderId: true,
               amountRequired: true,
             },
           });
 
-          if (!deposit || !deposit.rentalId) {
+          if (!deposit) {
             throw new AppError("Security deposit not found", 404);
           }
           if (deposit.riderId !== rider.id) {
@@ -453,17 +452,14 @@ export async function generatePayStatement(
               409
             );
           }
-          if (deposit.rentalId !== rental.id) {
+          if (rental.status !== "ACTIVE") {
             throw new AppError(
-              "Security deposit belongs to another rental",
+              "Deposit deduction requires an active rental",
               409
             );
           }
 
-          const balance = await getDepositBalanceByRental(
-            tx,
-            deposit.rentalId
-          );
+          const balance = await getDepositBalanceByDeposit(tx, deposit.id);
           if (
             balance.balance
               .add(amount)
@@ -476,10 +472,11 @@ export async function generatePayStatement(
           }
 
           await recordDepositLedgerEntry(tx, {
-            rentalId: deposit.rentalId,
+            riderId: deposit.riderId,
             type: "RECEIPT",
             direction: "CREDIT",
             amount,
+            payerType: "RIDER",
             reference: payStatement.statementNumber,
             reason: `Deducted from pay statement ${payStatement.statementNumber}`,
             occurredAt: now,

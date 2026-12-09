@@ -96,11 +96,6 @@ enum WorkMode {
   HYBRID
 }
 
-enum DepositPayerType {
-  CLIENT
-  RIDER
-}
-
 enum DepositStatus {
   REQUIRED
   PENDING_RECEIPT
@@ -620,7 +615,6 @@ model Client {
 
   rentals                Rental[]
   invoices               Invoice[]
-  deposits               Deposit[]
   collections            Collection[]
   riders                 Rider[]
   replacementAssignments ReplacementAssignment[]
@@ -703,7 +697,6 @@ model Rental {
   updatedAt   DateTime        @updatedAt @db.Timestamptz(3)
 
   assignments                         VehicleDeployment[]
-  deposits                            Deposit[]
   dues                                RentalDue[]
   ledgerEntries                       LedgerEntry[]
   invoices                            Invoice[]
@@ -761,13 +754,8 @@ model VehicleDeployment {
 //not considered as revenue. only held p
 model Deposit {
   id             String           @id @default(uuid(7))
-  payerType      DepositPayerType
-  clientId       String?
-  client         Client?          @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  riderId        String?
-  rider          Rider?           @relation(fields: [riderId], references: [id], onDelete: Restrict)
-  rentalId       String?
-  rental         Rental?          @relation(fields: [rentalId], references: [id], onDelete: Restrict)
+  riderId        String           @unique
+  rider          Rider            @relation(fields: [riderId], references: [id], onDelete: Restrict)
   amountRequired Decimal          @db.Decimal(14, 2)
   status         DepositStatus    @default(REQUIRED)
   dueDate        DateTime?        @db.Timestamptz(3)
@@ -777,9 +765,6 @@ model Deposit {
 
   ledgerEntries DepositLedger[]
 
-  @@unique([rentalId])
-  @@index([clientId])
-  @@index([riderId])
   @@index([status])
   @@map("deposits")
 }

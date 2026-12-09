@@ -38,9 +38,6 @@ CREATE TYPE "EmploymentType" AS ENUM ('INTERN', 'TRAINEE', 'FULL_TIME', 'PART_TI
 CREATE TYPE "WorkMode" AS ENUM ('REMOTE', 'ONSITE', 'HYBRID');
 
 -- CreateEnum
-CREATE TYPE "DepositPayerType" AS ENUM ('CLIENT', 'RIDER');
-
--- CreateEnum
 CREATE TYPE "DepositStatus" AS ENUM ('REQUIRED', 'PENDING_RECEIPT', 'PARTIALLY_RECEIVED', 'RECEIVED', 'PARTIALLY_REFUNDED', 'REFUNDED', 'FORFEITED', 'CLOSED');
 
 -- CreateEnum
@@ -408,10 +405,7 @@ CREATE TABLE "vehicle_deployments" (
 -- CreateTable
 CREATE TABLE "deposits" (
     "id" TEXT NOT NULL,
-    "payerType" "DepositPayerType" NOT NULL,
-    "clientId" TEXT,
-    "riderId" TEXT,
-    "rentalId" TEXT,
+    "riderId" TEXT NOT NULL,
     "amountRequired" DECIMAL(14,2) NOT NULL,
     "status" "DepositStatus" NOT NULL DEFAULT 'REQUIRED',
     "dueDate" TIMESTAMPTZ(3),
@@ -944,16 +938,10 @@ CREATE INDEX "vehicle_deployments_outHubId_idx" ON "vehicle_deployments"("outHub
 CREATE INDEX "vehicle_deployments_inHubId_idx" ON "vehicle_deployments"("inHubId");
 
 -- CreateIndex
-CREATE INDEX "deposits_clientId_idx" ON "deposits"("clientId");
-
--- CreateIndex
-CREATE INDEX "deposits_riderId_idx" ON "deposits"("riderId");
+CREATE UNIQUE INDEX "deposits_riderId_key" ON "deposits"("riderId");
 
 -- CreateIndex
 CREATE INDEX "deposits_status_idx" ON "deposits"("status");
-
--- CreateIndex
-CREATE UNIQUE INDEX "deposits_rentalId_key" ON "deposits"("rentalId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "deposit_ledger_entries_reversesEntryId_key" ON "deposit_ledger_entries"("reversesEntryId");
@@ -1226,13 +1214,7 @@ ALTER TABLE "vehicle_deployments" ADD CONSTRAINT "vehicle_deployments_assignedBy
 ALTER TABLE "vehicle_deployments" ADD CONSTRAINT "vehicle_deployments_replacementForId_fkey" FOREIGN KEY ("replacementForId") REFERENCES "vehicle_deployments"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "deposits" ADD CONSTRAINT "deposits_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "clients"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "deposits" ADD CONSTRAINT "deposits_riderId_fkey" FOREIGN KEY ("riderId") REFERENCES "riders"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "deposits" ADD CONSTRAINT "deposits_rentalId_fkey" FOREIGN KEY ("rentalId") REFERENCES "rentals"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "deposit_ledger_entries" ADD CONSTRAINT "deposit_ledger_entries_depositId_fkey" FOREIGN KEY ("depositId") REFERENCES "deposits"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
