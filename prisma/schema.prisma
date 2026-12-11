@@ -77,9 +77,7 @@ enum VehicleStatus {
   IDLE
   DEPLOYED
   IN_SERVICE
-  UNDER_REPAIR
-  OUT_OF_SERVICE
-  RETIRED
+  DAMAGED
 }
 
 enum EmploymentType {
