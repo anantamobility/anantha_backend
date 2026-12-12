@@ -27,9 +27,7 @@ const columns = [
   { key: "notes", header: "Notes" },
 ];
 
-export async function collectionsReport(
-  query: CollectionsReportQuery
-): Promise<ReportResult> {
+export async function collectionsReport(query: CollectionsReportQuery): Promise<ReportResult> {
   const { startDate, endDate } = reportDateRange(query);
   const where: Prisma.CollectionWhereInput = {
     receivedAt: { gte: startDate, lte: endDate },

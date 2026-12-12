@@ -19,9 +19,7 @@ const columns = [
   { key: "createdAt", header: "Created At" },
 ];
 
-export async function staffReport(
-  query: StaffReportQuery
-): Promise<ReportResult> {
+export async function staffReport(query: StaffReportQuery): Promise<ReportResult> {
   const { startDate, endDate } = reportDateRange(query);
   const where: Prisma.StaffWhereInput = {
     deletedAt: null,

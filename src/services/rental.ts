@@ -152,13 +152,7 @@ async function assertClient(tx: Tx, clientId: string) {
 
 async function assertRider(
   tx: Tx,
-  input: {
-    riderId: string;
-    clientId?: string | null;
-    rentalType: string;
-    b2cMode?: string | null;
-    b2bRiderMgmt?: string | null;
-  }
+  input: { riderId: string; clientId?: string | null; rentalType: string; b2cMode?: string | null; b2bRiderMgmt?: string | null; }
 ) {
   const rider = await tx.rider.findUnique({
     where: { id: input.riderId },
@@ -238,19 +232,7 @@ async function assertHub(tx: Tx, hubId: string) {
 
 async function assignVehicleWithinTransaction(
   tx: Tx,
-  input: {
-    rental: {
-      id: string;
-      rentalNumber: string;
-      rentalType: string;
-      riderId: string | null;
-      hubId: string | null;
-      status: string;
-    };
-    vehicleId: string;
-    startDate?: Date;
-    reason?: string;
-  },
+  input: { rental: { id: string; rentalNumber: string; rentalType: string; riderId: string | null; hubId: string | null; status: string; }; vehicleId: string; startDate?: Date; reason?: string; },
   actor: AuditActor
 ) {
   if (isClosedStatus(input.rental.status)) {
@@ -375,10 +357,7 @@ async function assignVehicleWithinTransaction(
   return assignment;
 }
 
-export async function createRental(
-  input: CreateRentalInput,
-  actor: AuditActor
-) {
+export async function createRental(input: CreateRentalInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
       if (input.clientId) await assertClient(tx, input.clientId);
@@ -579,11 +558,7 @@ export async function getRentalById(id: string) {
   return { rental };
 }
 
-export async function closeRental(
-  id: string,
-  input: CloseRentalInput,
-  actor: AuditActor
-) {
+export async function closeRental(id: string, input: CloseRentalInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
       const rental = await tx.rental.findUnique({

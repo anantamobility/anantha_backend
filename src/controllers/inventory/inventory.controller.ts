@@ -14,11 +14,7 @@ import type {
   StockInInput,
 } from "../../validation/inventory.js";
 
-export const getBalances = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getBalances = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await inventoryService.listInventoryBalances(
       req.query as unknown as ListInventoryBalancesQuery
@@ -29,11 +25,7 @@ export const getBalances = async (
   }
 };
 
-export const getMovements = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getMovements = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await inventoryService.listInventoryMovements(
       req.query as unknown as ListInventoryMovementsQuery
@@ -44,11 +36,7 @@ export const getMovements = async (
   }
 };
 
-export const getLowStock = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getLowStock = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await inventoryService.listLowStock(
       req.query as unknown as ListLowStockQuery
@@ -59,11 +47,7 @@ export const getLowStock = async (
   }
 };
 
-export const getSpareMovements = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getSpareMovements = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await inventoryService.getSpareMovements(
       req.params.spareId as string,
@@ -75,11 +59,7 @@ export const getSpareMovements = async (
   }
 };
 
-export const getBalance = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getBalance = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await inventoryService.getStockBalance(
       req.params.spareId as string,
@@ -91,11 +71,7 @@ export const getBalance = async (
   }
 };
 
-export const recordOpeningStock = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const recordOpeningStock = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await inventoryService.recordOpeningStock(
       req.body as OpeningStockInput,
@@ -107,11 +83,7 @@ export const recordOpeningStock = async (
   }
 };
 
-export const recordStockIn = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const recordStockIn = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await inventoryService.recordStockIn(
       req.body as StockInInput,
@@ -123,11 +95,7 @@ export const recordStockIn = async (
   }
 };
 
-export const recordAdjustment = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const recordAdjustment = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await inventoryService.recordAdjustment(
       req.body as AdjustStockInput,
@@ -139,11 +107,7 @@ export const recordAdjustment = async (
   }
 };
 
-export const consumeSpare = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const consumeSpare = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await inventoryService.consumeSpare(
       req.body as ServiceConsumptionInput,
@@ -155,11 +119,7 @@ export const consumeSpare = async (
   }
 };
 
-export const returnSpare = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const returnSpare = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await inventoryService.returnServiceSpare(
       req.body as ServiceReturnInput,
@@ -171,11 +131,7 @@ export const returnSpare = async (
   }
 };
 
-export const recordDamagedStock = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const recordDamagedStock = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await inventoryService.recordDamagedStock(
       req.body as DamagedStockInput,

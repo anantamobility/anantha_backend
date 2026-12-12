@@ -79,10 +79,7 @@ export function displayName(user: NamedUser) {
   );
 }
 
-export async function resolveRole(
-  tx: Tx,
-  input: { roleId?: string; roleName?: string }
-) {
+export async function resolveRole(tx: Tx, input: { roleId?: string; roleName?: string }) {
   const role = input.roleId
     ? await tx.role.findUnique({ where: { id: input.roleId } })
     : await tx.role.findUnique({
@@ -131,13 +128,7 @@ async function loadTarget(tx: Tx, id: string) {
 
 export async function createUserRecord(
   tx: Tx,
-  input: {
-    phoneNumber: string;
-    password?: string;
-    roleId: string;
-    email?: string | null;
-    status?: AccountStatus;
-  }
+  input: { phoneNumber: string; password?: string; roleId: string; email?: string | null; status?: AccountStatus; }
 ) {
   // Default password is the mobile number until the user changes it.
   const password = input.password ?? input.phoneNumber;
@@ -219,11 +210,7 @@ export async function getUserById(id: string) {
   return safeUser;
 }
 
-export async function updateUser(
-  id: string,
-  input: UpdateUserInput,
-  actor: AuditActor
-) {
+export async function updateUser(id: string, input: UpdateUserInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
       const existing = await loadTarget(tx, id);
@@ -260,11 +247,7 @@ export async function updateUser(
   }
 }
 
-export async function assignUserRole(
-  id: string,
-  input: AssignUserRoleInput,
-  actor: AuditActor
-) {
+export async function assignUserRole(id: string, input: AssignUserRoleInput, actor: AuditActor) {
   return prisma.$transaction(async (tx) => {
     const existing = await loadTarget(tx, id);
     // Rider accounts are always RIDER; their role is fixed at creation.

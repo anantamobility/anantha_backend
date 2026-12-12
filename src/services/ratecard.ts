@@ -51,10 +51,7 @@ async function lockAndAssertUnused(tx: Prisma.TransactionClient, id: string) {
   }
 }
 
-export async function createRateCard(
-  input: CreateRateCardInput,
-  actor: AuditActor
-) {
+export async function createRateCard(input: CreateRateCardInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
       const data: Prisma.RateCardUncheckedCreateInput = {
@@ -166,11 +163,7 @@ export async function getRateCardById(id: string) {
   return safeRateCard;
 }
 
-export async function updateRateCard(
-  id: string,
-  input: UpdateRateCardInput,
-  actor: AuditActor
-) {
+export async function updateRateCard(id: string, input: UpdateRateCardInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
       const existing = await tx.rateCard.findUnique({ where: { id } });

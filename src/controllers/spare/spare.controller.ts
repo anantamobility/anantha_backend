@@ -9,11 +9,7 @@ import type {
   UpdateSpareInput,
 } from "../../validation/spare.js";
 
-export const createSpare = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const createSpare = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const spare = await spareService.createSpare(
       req.body as CreateSpareInput,
@@ -25,11 +21,7 @@ export const createSpare = async (
   }
 };
 
-export const getSpares = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getSpares = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await spareService.listSpares(
       req.query as unknown as ListSparesQuery
@@ -40,11 +32,7 @@ export const getSpares = async (
   }
 };
 
-export const getSpareById = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getSpareById = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const spare = await spareService.getSpareById(req.params.id as string);
     return success(res, { spare });
@@ -53,11 +41,7 @@ export const getSpareById = async (
   }
 };
 
-export const updateSpare = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const updateSpare = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const spare = await spareService.updateSpare(
       req.params.id as string,
@@ -70,11 +54,7 @@ export const updateSpare = async (
   }
 };
 
-export const changeSpareStatus = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const changeSpareStatus = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const spare = await spareService.changeSpareStatus(
       req.params.id as string,

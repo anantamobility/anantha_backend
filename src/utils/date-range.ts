@@ -3,10 +3,7 @@ import { AppError } from "./errors.js";
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const DEFAULT_RANGE_DAYS = 30;
 
-export function resolveTrendRange(query: {
-  startDate?: Date;
-  endDate?: Date;
-}): { startDate: Date; endDate: Date } {
+export function resolveTrendRange(query: { startDate?: Date; endDate?: Date; }): { startDate: Date; endDate: Date } {
   const endDate = query.endDate ?? new Date();
   const startDate =
     query.startDate ??

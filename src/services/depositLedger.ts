@@ -22,12 +22,9 @@ export const depositSelect = {
   updatedAt: true,
 } as const;
 
-function deriveDepositStatus(input: {
-  required: Prisma.Decimal;
-  credits: Prisma.Decimal;
-  debits: Prisma.Decimal;
-  balance: Prisma.Decimal;
-}) {
+function deriveDepositStatus(
+  input: { required: Prisma.Decimal; credits: Prisma.Decimal; debits: Prisma.Decimal; balance: Prisma.Decimal; }
+) {
   const { required, credits, debits, balance } = input;
   if (required.lte(0) && credits.lte(0) && debits.lte(0)) return "CLOSED";
 
@@ -181,19 +178,7 @@ async function riderIdForRental(tx: Tx, rentalId: string) {
 
 export async function recordDepositLedgerEntry(
   tx: Tx,
-  input: {
-    riderId: string;
-    type: "RECEIPT" | "REFUND" | "DEDUCTION";
-    direction: "CREDIT" | "DEBIT";
-    amount: Prisma.Decimal;
-    payerType?: "RIDER" | "CLIENT";
-    paymentMethod?: PaymentMethod;
-    reference?: string | null;
-    reason?: string | null;
-    occurredAt?: Date;
-    payStatementId?: string | null;
-    actor: AuditActor;
-  }
+  input: { riderId: string; type: "RECEIPT" | "REFUND" | "DEDUCTION"; direction: "CREDIT" | "DEBIT"; amount: Prisma.Decimal; payerType?: "RIDER" | "CLIENT"; paymentMethod?: PaymentMethod; reference?: string | null; reason?: string | null; occurredAt?: Date; payStatementId?: string | null; actor: AuditActor; }
 ) {
   const deposit = await getOrCreateDepositForRider(tx, input.riderId);
 
@@ -331,12 +316,7 @@ export async function recordDepositLedgerEntry(
   };
 }
 
-async function receive(
-  tx: Tx,
-  riderId: string,
-  input: ReceiveDepositInput,
-  actor: AuditActor
-) {
+async function receive(tx: Tx, riderId: string, input: ReceiveDepositInput, actor: AuditActor) {
   await assertActiveRental(tx, riderId);
   return recordDepositLedgerEntry(tx, {
     riderId,
@@ -380,12 +360,7 @@ export async function receiveRiderDeposit(
   }
 }
 
-async function refund(
-  tx: Tx,
-  riderId: string,
-  input: RefundDepositInput,
-  actor: AuditActor
-) {
+async function refund(tx: Tx, riderId: string, input: RefundDepositInput, actor: AuditActor) {
   await assertActiveRental(tx, riderId);
 
   const deduction = input.deduction
@@ -479,10 +454,7 @@ export async function getRentalDeposit(rentalId: string) {
   return depositResponse(rental.riderId);
 }
 
-export async function getDepositLedger(
-  depositId: string,
-  query: DepositLedgerQuery
-) {
+export async function getDepositLedger(depositId: string, query: DepositLedgerQuery) {
   const deposit = await prisma.deposit.findUnique({
     where: { id: depositId },
     select: { id: true },

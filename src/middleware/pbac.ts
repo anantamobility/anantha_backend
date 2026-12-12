@@ -11,11 +11,7 @@ interface AuthOptions {
     lookupField?: string;  // DB column to search (e.g., 'userId'). Default: 'id'
 }
 
-export const authorize = (
-    resource: AppResource, 
-    action: AppAction, 
-    options: AuthOptions = {}
-) => {
+export const authorize = (resource: AppResource, action: AppAction, options: AuthOptions = {}) => {
     // Set Defaults
     const { 
         policy = true,       // Default: Always check policy unless told otherwise

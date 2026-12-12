@@ -46,10 +46,7 @@ async function assertRiderExists(riderId: string) {
   return rider;
 }
 
-export async function listRiderDocuments(
-  riderId: string,
-  query: ListRiderDocumentsQuery
-) {
+export async function listRiderDocuments(riderId: string, query: ListRiderDocumentsQuery) {
   await assertRiderExists(riderId);
 
   const { page, limit, documentType } = query;
@@ -172,11 +169,7 @@ export async function uploadRiderDocument(
   }
 }
 
-export async function deleteRiderDocument(
-  riderId: string,
-  documentId: string,
-  actor: AuditActor
-) {
+export async function deleteRiderDocument(riderId: string, documentId: string, actor: AuditActor) {
   try {
     const deleted = await prisma.$transaction(async (tx) => {
       await assertRiderExists(riderId);
@@ -229,10 +222,7 @@ export async function deleteRiderDocument(
   }
 }
 
-export async function downloadRiderDocument(
-  riderId: string,
-  documentId: string
-) {
+export async function downloadRiderDocument(riderId: string, documentId: string) {
   const document = await getRiderDocument(riderId, documentId);
   return { document, url: document.url };
 }

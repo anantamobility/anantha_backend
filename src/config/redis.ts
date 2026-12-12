@@ -41,11 +41,7 @@ export async function redisGet(key: string): Promise<RedisGetResult> {
     }
 }
 
-export async function redisSet(
-    key: string,
-    value: string,
-    ttlSeconds: number
-): Promise<boolean> {
+export async function redisSet(key: string, value: string, ttlSeconds: number): Promise<boolean> {
     try {
         await redisClient.set(key, value, {
             EX: ttlSeconds

@@ -27,7 +27,7 @@ export type VehicleImportValidateResult = {
  * Check every row. Does NOT create vehicles.
  */
 export async function validateVehicleImportRows(
-  rows: VehicleImportRowInput[],
+  rows: VehicleImportRowInput[]
 ): Promise<VehicleImportValidateResult> {
   // 1) Collect all registration numbers and hub codes from the file
   const registrations = rows.map((row) => row.registrationNumber.trim());
@@ -141,7 +141,7 @@ export type VehicleImportCommitResult = {
  */
 export async function importVehicles(
   rows: VehicleImportRowInput[],
-  actor: AuditActor,
+  actor: AuditActor
 ): Promise<VehicleImportCommitResult> {
   const validated = await validateVehicleImportRows(rows);
 

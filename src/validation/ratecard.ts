@@ -18,11 +18,7 @@ const decimalString = z
   .union([z.string(), z.number()])
   .transform((value) => (typeof value === "number" ? String(value) : value.trim()));
 
-function moneySchema(
-  scale: number,
-  label: string,
-  options: { positive?: boolean } = {}
-) {
+function moneySchema(scale: number, label: string, options: { positive?: boolean } = {}) {
   const pattern = new RegExp(`^\\d+(\\.\\d{1,${scale}})?$`);
   return decimalString
     .refine(

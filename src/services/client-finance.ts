@@ -44,10 +44,7 @@ async function assertClient(
   return client;
 }
 
-export async function listClientCollections(
-  clientId: string,
-  query: ListClientCollectionsQuery
-) {
+export async function listClientCollections(clientId: string, query: ListClientCollectionsQuery) {
   const client = await assertClient(prisma, clientId);
   const { page, limit } = query;
 

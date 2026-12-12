@@ -19,11 +19,7 @@ const decimalString = z
   .union([z.string(), z.number()])
   .transform((value) => (typeof value === "number" ? String(value) : value.trim()));
 
-function moneySchema(
-  scale: number,
-  label: string,
-  options: { positive?: boolean } = {}
-) {
+function moneySchema(scale: number, label: string, options: { positive?: boolean } = {}) {
   const pattern = new RegExp(`^\\d+(\\.\\d{1,${scale}})?$`);
   return decimalString
     .refine(
@@ -62,13 +58,7 @@ const createRentalBaseSchema = z
   .strict();
 
 function validateRentalClassification(
-  value: {
-    rentalType: "B2C" | "B2B";
-    b2cMode?: "AML_RIDER" | "INDIVIDUAL_RIDER" | null;
-    b2bRiderMgmt?: "CLIENT_MANAGED" | "AML_MANAGED" | null;
-    clientId?: string | null;
-    riderId?: string | null;
-  },
+  value: { rentalType: "B2C" | "B2B"; b2cMode?: "AML_RIDER" | "INDIVIDUAL_RIDER" | null; b2bRiderMgmt?: "CLIENT_MANAGED" | "AML_MANAGED" | null; clientId?: string | null; riderId?: string | null; },
   ctx: z.RefinementCtx
 ) {
   if (value.rentalType === "B2C") {

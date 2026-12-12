@@ -172,11 +172,7 @@ export async function getClientById(id: string) {
   return safeClient;
 }
 
-export async function updateClient(
-  id: string,
-  input: UpdateClientInput,
-  actor: AuditActor
-) {
+export async function updateClient(id: string, input: UpdateClientInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
       const existing = await tx.client.findUnique({ where: { id } });

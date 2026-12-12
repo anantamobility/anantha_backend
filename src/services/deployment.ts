@@ -119,11 +119,7 @@ export async function deploymentOut(input: DeployOutInput, actor: AuditActor) {
   }
 }
 
-export async function deploymentIn(
-  id: string,
-  input: DeployInInput,
-  actor: AuditActor
-) {
+export async function deploymentIn(id: string, input: DeployInInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
       const deployment = await tx.vehicleDeployment.findUnique({

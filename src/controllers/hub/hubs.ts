@@ -20,11 +20,7 @@ export const createHub = async ( req: Request, res: Response, next: NextFunction
   }
 };
 
-export const getHubs = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getHubs = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await hubService.listHubs(
       req.query as unknown as ListHubsQuery
@@ -35,11 +31,7 @@ export const getHubs = async (
   }
 };
 
-export const getHubById = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getHubById = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const hub = await hubService.getHubById(
       req.params.id as string
@@ -50,11 +42,7 @@ export const getHubById = async (
   }
 };
 
-export const updateHub = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const updateHub = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const hub = await hubService.updateHub(
       req.params.id as string,
@@ -67,11 +55,7 @@ export const updateHub = async (
   }
 };
 
-export const deleteHub = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const deleteHub = async (req: Request, res: Response, next: NextFunction) => {
   try {
     await hubService.deleteHub(req.params.id as string, getAuditActor(req));
     return success(res, { message: "Hub deleted successfully" });

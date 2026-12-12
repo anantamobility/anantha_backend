@@ -91,20 +91,7 @@ async function assertCollectibleDue(tx: Tx, rentalDueId: string) {
 
 async function applyCollectionToDue(
   tx: Tx,
-  due: {
-    id: string;
-    amountCollected: Prisma.Decimal;
-    outstandingAmount: Prisma.Decimal;
-    billedThrough: Date;
-    waivers: Prisma.JsonValue;
-    rental: {
-      startDate: Date;
-      collectionPeriod: "WEEKLY" | "MONTHLY";
-      dailyRate: Prisma.Decimal | null;
-      weeklyRate: Prisma.Decimal | null;
-      monthlyRate: Prisma.Decimal | null;
-    };
-  },
+  due: { id: string; amountCollected: Prisma.Decimal; outstandingAmount: Prisma.Decimal; billedThrough: Date; waivers: Prisma.JsonValue; rental: { startDate: Date; collectionPeriod: "WEEKLY" | "MONTHLY"; dailyRate: Prisma.Decimal | null; weeklyRate: Prisma.Decimal | null; monthlyRate: Prisma.Decimal | null; }; },
   amount: Prisma.Decimal
 ) {
   const outstanding = toDecimal(due.outstandingAmount);
@@ -149,10 +136,7 @@ async function applyCollectionToDue(
   return { outstandingBefore: outstanding, outstandingAfter: view.outstanding };
 }
 
-export async function createCollection(
-  input: CreateCollectionInput,
-  actor: AuditActor
-) {
+export async function createCollection(input: CreateCollectionInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
       const due = await assertCollectibleDue(tx, input.rentalDueId);

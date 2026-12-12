@@ -29,9 +29,7 @@ const columns = [
   { key: "createdAt", header: "Created At" },
 ];
 
-export async function vehicleReport(
-  query: VehicleReportQuery
-): Promise<ReportResult> {
+export async function vehicleReport(query: VehicleReportQuery): Promise<ReportResult> {
   const { startDate, endDate } = reportDateRange(query);
   const where: Prisma.VehicleWhereInput = {
     deletedAt: null,

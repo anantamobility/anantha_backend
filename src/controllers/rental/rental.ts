@@ -22,11 +22,7 @@ export const createRental = async (req: Request, res: Response, next: NextFuncti
   }
 };
 
-export const getRentals = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getRentals = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await rentalService.listRentals(
       req.query as unknown as ListRentalsQuery
@@ -37,11 +33,7 @@ export const getRentals = async (
   }
 };
 
-export const getRentalById = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getRentalById = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await rentalService.getRentalById(
       req.params.id as string
@@ -52,11 +44,7 @@ export const getRentalById = async (
   }
 };
 
-export const getRentalDues = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getRentalDues = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await rentalDueService.getRentalDue(
       req.params.id as string
@@ -67,11 +55,7 @@ export const getRentalDues = async (
   }
 };
 
-export const generateRentalDues = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const generateRentalDues = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await rentalDueService.generateDues(
       req.params.id as string,
@@ -83,11 +67,7 @@ export const generateRentalDues = async (
   }
 };
 
-export const setRentalDueWaiver = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const setRentalDueWaiver = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await rentalDueService.setRentalDueWaiver(
       req.params.id as string,
@@ -100,11 +80,7 @@ export const setRentalDueWaiver = async (
   }
 };
 
-export const closeRental = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const closeRental = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await rentalService.closeRental(
       req.params.id as string,

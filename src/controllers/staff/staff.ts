@@ -8,11 +8,7 @@ import type {
   UpdateStaffInput,
 } from "../../validation/staff.js";
 
-export const createStaff = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const createStaff = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const staff = await staffService.createStaff(
       req.body as CreateStaffInput,
@@ -24,11 +20,7 @@ export const createStaff = async (
   }
 };
 
-export const getStaff = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getStaff = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await staffService.listStaff(
       req.query as unknown as ListStaffQuery
@@ -39,11 +31,7 @@ export const getStaff = async (
   }
 };
 
-export const getStaffById = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getStaffById = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const staff = await staffService.getStaffById(
       req.params.id as string
@@ -54,11 +42,7 @@ export const getStaffById = async (
   }
 };
 
-export const updateStaff = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const updateStaff = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const staff = await staffService.updateStaff(
       req.params.id as string,
@@ -71,11 +55,7 @@ export const updateStaff = async (
   }
 };
 
-export const deleteStaff = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const deleteStaff = async (req: Request, res: Response, next: NextFunction) => {
   try {
     await staffService.deleteStaff(req.params.id as string, getAuditActor(req));
     return success(res, { message: "Staff deleted successfully" });

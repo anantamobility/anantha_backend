@@ -131,11 +131,7 @@ async function assertHub(tx: Tx, hubId: string) {
   return hub;
 }
 
-async function assertSpare(
-  tx: Tx,
-  spareId: string,
-  options: { requireActive?: boolean } = {}
-) {
+async function assertSpare(tx: Tx, spareId: string, options: { requireActive?: boolean } = {}) {
   const spare = await tx.sparePart.findUnique({
     where: { id: spareId },
     select: { id: true, partNumber: true, name: true, unitCost: true, isActive: true },
@@ -152,12 +148,7 @@ async function assertSpare(
   return spare;
 }
 
-async function applyInbound(
-  tx: Tx,
-  spareId: string,
-  hubId: string,
-  quantity: number
-) {
+async function applyInbound(tx: Tx, spareId: string, hubId: string, quantity: number) {
   await tx.inventoryBalance.upsert({
     where: { spareId_hubId: { spareId, hubId } },
     create: {
@@ -172,12 +163,7 @@ async function applyInbound(
   });
 }
 
-async function applyOutbound(
-  tx: Tx,
-  spareId: string,
-  hubId: string,
-  quantity: number
-) {
+async function applyOutbound(tx: Tx, spareId: string, hubId: string, quantity: number) {
   const result = await tx.inventoryBalance.updateMany({
     where: {
       spareId,
@@ -219,11 +205,7 @@ export type MovementInput = {
   requireActiveSpare?: boolean;
 };
 
-export async function recordInventoryMovement(
-  tx: Tx,
-  input: MovementInput,
-  actor: AuditActor
-) {
+export async function recordInventoryMovement(tx: Tx, input: MovementInput, actor: AuditActor) {
   await assertHub(tx, input.hubId);
   await assertSpare(tx, input.spareId, {
     requireActive: input.requireActiveSpare,
@@ -270,16 +252,7 @@ export async function recordInventoryMovement(
 }
 
 export async function createSpare(
-  input: {
-    sku: string;
-    name: string;
-    category?: string | null;
-    description?: string | null;
-    unitOfMeasure?: string;
-    purchasePrice?: string | null;
-    unitCost: string;
-    minimumStock?: number;
-  },
+  input: { sku: string; name: string; category?: string | null; description?: string | null; unitOfMeasure?: string; purchasePrice?: string | null; unitCost: string; minimumStock?: number; },
   actor: AuditActor
 ) {
   try {
@@ -318,15 +291,9 @@ export async function createSpare(
   }
 }
 
-export async function listSpares(query: {
-  page: number;
-  limit: number;
-  search?: string;
-  category?: string;
-  isActive?: boolean;
-  sortBy: string;
-  sortOrder: "asc" | "desc";
-}) {
+export async function listSpares(
+  query: { page: number; limit: number; search?: string; category?: string; isActive?: boolean; sortBy: string; sortOrder: "asc" | "desc"; }
+) {
   const { page, limit, search, category, isActive } = query;
 
   const where: Prisma.SparePartWhereInput = {};
@@ -380,16 +347,7 @@ export async function getSpareById(id: string) {
 
 export async function updateSpare(
   id: string,
-  input: {
-    sku?: string;
-    name?: string;
-    category?: string | null;
-    description?: string | null;
-    unitOfMeasure?: string;
-    purchasePrice?: string | null;
-    unitCost?: string;
-    minimumStock?: number;
-  },
+  input: { sku?: string; name?: string; category?: string | null; description?: string | null; unitOfMeasure?: string; purchasePrice?: string | null; unitCost?: string; minimumStock?: number; },
   actor: AuditActor
 ) {
   try {
@@ -478,10 +436,7 @@ export async function changeSpareStatus(
   });
 }
 
-async function runInventoryOperation(
-  actor: AuditActor,
-  operation: (tx: Tx) => Promise<unknown>
-) {
+async function runInventoryOperation(actor: AuditActor, operation: (tx: Tx) => Promise<unknown>) {
   try {
     return await prisma.$transaction(operation);
   } catch (err) {
@@ -489,10 +444,7 @@ async function runInventoryOperation(
   }
 }
 
-export async function recordOpeningStock(
-  input: OpeningStockInput,
-  actor: AuditActor
-) {
+export async function recordOpeningStock(input: OpeningStockInput, actor: AuditActor) {
   return runInventoryOperation(actor, async (tx) => {
     const result = await recordInventoryMovement(
       tx,
@@ -558,10 +510,7 @@ export async function recordStockIn(input: StockInInput, actor: AuditActor) {
   });
 }
 
-export async function recordAdjustment(
-  input: AdjustStockInput,
-  actor: AuditActor
-) {
+export async function recordAdjustment(input: AdjustStockInput, actor: AuditActor) {
   return runInventoryOperation(actor, async (tx) => {
     const result = await recordInventoryMovement(
       tx,
@@ -593,10 +542,7 @@ export async function recordAdjustment(
   });
 }
 
-export async function recordDamagedStock(
-  input: DamagedStockInput,
-  actor: AuditActor
-) {
+export async function recordDamagedStock(input: DamagedStockInput, actor: AuditActor) {
   return runInventoryOperation(actor, async (tx) => {
     const result = await recordInventoryMovement(
       tx,
@@ -628,10 +574,9 @@ export async function recordDamagedStock(
   });
 }
 
-export function deriveServiceChargeAllocation(input: {
-  responsibility: string;
-  amount: Prisma.Decimal;
-}) {
+export function deriveServiceChargeAllocation(
+  input: { responsibility: string; amount: Prisma.Decimal; }
+) {
   const { responsibility, amount } = input;
   if (responsibility === "UNKNOWN") {
     return {
@@ -780,19 +725,13 @@ export async function consumeSpareForService(
   return { serviceSpare, duplicate: false };
 }
 
-export async function consumeSpare(
-  input: ServiceConsumptionInput,
-  actor: AuditActor
-) {
+export async function consumeSpare(input: ServiceConsumptionInput, actor: AuditActor) {
   return runInventoryOperation(actor, async (tx) =>
     consumeSpareForService(tx, input, actor)
   );
 }
 
-export async function returnServiceSpare(
-  input: ServiceReturnInput,
-  actor: AuditActor
-) {
+export async function returnServiceSpare(input: ServiceReturnInput, actor: AuditActor) {
   return runInventoryOperation(actor, async (tx) => {
     const service = await tx.service.findUnique({
       where: { id: input.serviceId },
@@ -915,9 +854,7 @@ export async function listInventoryBalances(query: ListInventoryBalancesQuery) {
   };
 }
 
-export async function listInventoryMovements(
-  query: ListInventoryMovementsQuery
-) {
+export async function listInventoryMovements(query: ListInventoryMovementsQuery) {
   const { page, limit } = query;
   const where: Prisma.InventoryMovementWhereInput = {};
   if (query.spareId) where.spareId = query.spareId;
@@ -956,10 +893,7 @@ export async function listInventoryMovements(
   };
 }
 
-export async function getSpareMovements(
-  spareId: string,
-  query: ListInventoryMovementsQuery
-) {
+export async function getSpareMovements(spareId: string, query: ListInventoryMovementsQuery) {
   const spare = await prisma.sparePart.findUnique({
     where: { id: spareId },
     select: { id: true, partNumber: true, name: true, unitOfMeasure: true },

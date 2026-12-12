@@ -32,10 +32,7 @@ function withStaffStatus<
   };
 }
 
-async function assertHubExists(
-  tx: Prisma.TransactionClient,
-  hubId: string
-) {
+async function assertHubExists(tx: Prisma.TransactionClient, hubId: string) {
   const hub = await tx.hub.findUnique({ where: { id: hubId } });
   if (!hub) {
     throw new AppError("Hub not found", 404);
@@ -173,11 +170,7 @@ export async function getStaffById(id: string) {
   return withStaffStatus(staff);
 }
 
-export async function updateStaff(
-  id: string,
-  input: UpdateStaffInput,
-  actor: AuditActor
-) {
+export async function updateStaff(id: string, input: UpdateStaffInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
       const existing = await tx.staff.findUnique({ where: { id }, include: { user: { select: staffUserSelect } } });

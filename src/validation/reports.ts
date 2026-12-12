@@ -56,14 +56,7 @@ export const riderReportQuerySchema = reportBaseSchema.extend({
 
 export const vehicleReportQuerySchema = reportBaseSchema.extend({
   status: z
-    .enum([
-      "IDLE",
-      "DEPLOYED",
-      "IN_SERVICE",
-      "UNDER_REPAIR",
-      "OUT_OF_SERVICE",
-      "RETIRED",
-    ])
+    .enum(["IDLE", "DEPLOYED", "IN_SERVICE", "DAMAGED"])
     .optional(),
   isActive: z
     .enum(["true", "false"])

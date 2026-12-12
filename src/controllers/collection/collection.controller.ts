@@ -7,11 +7,7 @@ import type {
   ListCollectionsQuery,
 } from "../../validation/collection.js";
 
-export const createCollection = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const createCollection = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await collectionService.createCollection(
       req.body as CreateCollectionInput,
@@ -23,11 +19,7 @@ export const createCollection = async (
   }
 };
 
-export const getCollections = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getCollections = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await collectionService.listCollections(
       req.query as unknown as ListCollectionsQuery
@@ -38,11 +30,7 @@ export const getCollections = async (
   }
 };
 
-export const getCollectionById = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getCollectionById = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const collection = await collectionService.getCollectionById(
       req.params.id as string

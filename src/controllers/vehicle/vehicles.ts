@@ -11,11 +11,7 @@ import type {
   UpdateVehicleInput,
 } from "../../validation/vehicle.js";
 
-export const createVehicle = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const createVehicle = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const vehicle = await vehicleService.createVehicle(
       req.body as CreateVehicleInput,
@@ -27,11 +23,7 @@ export const createVehicle = async (
   }
 };
 
-export const getVehicles = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getVehicles = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await vehicleService.listVehicles(
       req.query as unknown as ListVehiclesQuery
@@ -42,11 +34,7 @@ export const getVehicles = async (
   }
 };
 
-export const getVehicleById = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getVehicleById = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const vehicle = await vehicleService.getVehicleById(
       req.params.id as string
@@ -57,11 +45,7 @@ export const getVehicleById = async (
   }
 };
 
-export const updateVehicle = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const updateVehicle = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const vehicle = await vehicleService.updateVehicle(
       req.params.id as string,
@@ -74,11 +58,7 @@ export const updateVehicle = async (
   }
 };
 
-export const deleteVehicle = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const deleteVehicle = async (req: Request, res: Response, next: NextFunction) => {
   try {
     await vehicleService.deleteVehicle(
       req.params.id as string,
@@ -90,11 +70,7 @@ export const deleteVehicle = async (
   }
 };
 
-export const changeVehicleStatus = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const changeVehicleStatus = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await vehicleService.changeVehicleStatus(
       req.params.id as string,
@@ -107,11 +83,7 @@ export const changeVehicleStatus = async (
   }
 };
 
-export const validateVehicleImport = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
+export const validateVehicleImport = async (req: Request, res: Response, next: NextFunction,) => {
   try {
     const body = req.body as VehicleImportBody;
 
@@ -133,11 +105,7 @@ export const validateVehicleImport = async (
   }
 };
 
-export const importVehicles = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
+export const importVehicles = async (req: Request, res: Response, next: NextFunction,) => {
   try {
     const body = req.body as VehicleImportBody;
 

@@ -47,11 +47,9 @@ export const rentalDueSelect = {
   updatedAt: true,
 } as const;
 
-function ratesOf(rental: {
-  dailyRate: Prisma.Decimal | null;
-  weeklyRate: Prisma.Decimal | null;
-  monthlyRate: Prisma.Decimal | null;
-}) {
+function ratesOf(
+  rental: { dailyRate: Prisma.Decimal | null; weeklyRate: Prisma.Decimal | null; monthlyRate: Prisma.Decimal | null; }
+) {
   return {
     dailyRate: rental.dailyRate,
     weeklyRate: rental.weeklyRate,
@@ -61,12 +59,7 @@ function ratesOf(rental: {
 
 export async function generateRentalDues(
   tx: Tx,
-  input: {
-    rentalId: string;
-    throughDate: Date;
-    includePartial?: boolean;
-    actor?: AuditActor;
-  }
+  input: { rentalId: string; throughDate: Date; includePartial?: boolean; actor?: AuditActor; }
 ) {
   const rental = await tx.rental.findUnique({
     where: { id: input.rentalId },

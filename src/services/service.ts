@@ -226,7 +226,7 @@ async function assertVehicle(tx: Tx, vehicleId: string, requireAvailable = false
       409
     );
   }
-  if (requireAvailable && ["RETIRED", "OUT_OF_SERVICE"].includes(vehicle.status)) {
+  if (requireAvailable && vehicle.status === "DAMAGED") {
     throw new AppError(
       `Vehicle is not serviceable in status ${vehicle.status}`,
       409
@@ -260,11 +260,7 @@ async function assertRental(tx: Tx, rentalId: string) {
   return rental;
 }
 
-async function assertNoOtherActiveDowntime(
-  tx: Tx,
-  vehicleId: string,
-  serviceId?: string
-) {
+async function assertNoOtherActiveDowntime(tx: Tx, vehicleId: string, serviceId?: string) {
   const active = await tx.service.count({
     where: {
       vehicleId,
@@ -284,20 +280,7 @@ async function assertNoOtherActiveDowntime(
 
 async function moveVehicleForService(
   tx: Tx,
-  input: {
-    vehicleId: string;
-    targetStatus: "IN_SERVICE" | "IDLE" | "DEPLOYED" | "UNDER_REPAIR";
-    reason: string;
-    actor: AuditActor;
-    expectedStatus?:
-      | "IDLE"
-      | "DEPLOYED"
-      | "IN_SERVICE"
-      | "UNDER_REPAIR"
-      | "OUT_OF_SERVICE"
-      | "RETIRED";
-    previousVehicleStatus?: string | null;
-  }
+  input: { vehicleId: string; targetStatus: "IN_SERVICE" | "IDLE" | "DEPLOYED"; reason: string; actor: AuditActor; expectedStatus?: | "IDLE" | "DEPLOYED" | "IN_SERVICE" | "DAMAGED"; previousVehicleStatus?: string | null; }
 ) {
   const vehicle = await tx.vehicle.findUnique({
     where: { id: input.vehicleId },
@@ -309,8 +292,7 @@ async function moveVehicleForService(
 
   const target =
     input.previousVehicleStatus === "IN_SERVICE" ||
-    input.previousVehicleStatus === "UNDER_REPAIR" ||
-    input.previousVehicleStatus === "OUT_OF_SERVICE"
+    input.previousVehicleStatus === "DAMAGED"
       ? "IDLE"
       : (input.previousVehicleStatus as typeof input.targetStatus | null) ??
         input.targetStatus;
@@ -353,12 +335,7 @@ async function moveVehicleForService(
 
 async function restoreVehicleAfterService(
   tx: Tx,
-  service: {
-    id: string;
-    vehicleId: string;
-    previousVehicleStatus: string | null;
-    serviceNumber: string;
-  },
+  service: { id: string; vehicleId: string; previousVehicleStatus: string | null; serviceNumber: string; },
   actor: AuditActor,
   reason: string
 ) {
@@ -381,10 +358,7 @@ async function restoreVehicleAfterService(
   });
 }
 
-export async function createService(
-  input: CreateServiceInput,
-  actor: AuditActor
-) {
+export async function createService(input: CreateServiceInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
       const vehicle = await assertVehicle(tx, input.vehicleId, true);
@@ -516,17 +490,7 @@ export async function listServices(query: ListServicesQuery) {
 }
 
 export function summarizeServiceCost(
-  service: {
-    charges: Array<{
-      costAmount: Prisma.Decimal;
-      billableAmount: Prisma.Decimal;
-      status: string;
-      chargeType: string;
-    }>;
-    spares: Array<{ lineCost: Prisma.Decimal; quantity: number }>;
-    downtimeStart?: Date | null;
-    downtimeEnd?: Date | null;
-  }
+  service: { charges: Array<{ costAmount: Prisma.Decimal; billableAmount: Prisma.Decimal; status: string; chargeType: string; }>; spares: Array<{ lineCost: Prisma.Decimal; quantity: number }>; downtimeStart?: Date | null; downtimeEnd?: Date | null; }
 ) {
   const totalCost = service.charges.reduce(
     (acc, charge) => acc.add(money(charge.costAmount)),
@@ -605,11 +569,7 @@ export async function getServiceById(id: string) {
   return { service, costSummary: summarizeServiceCost(service) };
 }
 
-export async function updateService(
-  id: string,
-  input: UpdateServiceInput,
-  actor: AuditActor
-) {
+export async function updateService(id: string, input: UpdateServiceInput, actor: AuditActor) {
   return prisma.$transaction(async (tx) => {
     const existing = await tx.service.findUnique({ where: { id } });
     if (!existing) {
@@ -682,11 +642,7 @@ export async function updateService(
   });
 }
 
-export async function startService(
-  id: string,
-  input: StartServiceInput,
-  actor: AuditActor
-) {
+export async function startService(id: string, input: StartServiceInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
       const service = await tx.service.findUnique({
@@ -834,11 +790,7 @@ export async function markServiceAwaitingParts(
   });
 }
 
-export async function resumeServiceWork(
-  id: string,
-  input: ResumeServiceInput,
-  actor: AuditActor
-) {
+export async function resumeServiceWork(id: string, input: ResumeServiceInput, actor: AuditActor) {
   return prisma.$transaction(async (tx) => {
     const service = await tx.service.findUnique({
       where: { id },
@@ -894,11 +846,7 @@ export async function resumeServiceWork(
   });
 }
 
-export async function completeService(
-  id: string,
-  input: CompleteServiceInput,
-  actor: AuditActor
-) {
+export async function completeService(id: string, input: CompleteServiceInput, actor: AuditActor) {
   return prisma.$transaction(async (tx) => {
     const service = await tx.service.findUnique({
       where: { id },
@@ -985,11 +933,7 @@ export async function completeService(
   });
 }
 
-export async function closeService(
-  id: string,
-  input: CloseServiceInput,
-  actor: AuditActor
-) {
+export async function closeService(id: string, input: CloseServiceInput, actor: AuditActor) {
   return prisma.$transaction(async (tx) => {
     const service = await tx.service.findUnique({
       where: { id },
@@ -1047,11 +991,7 @@ export async function closeService(
   });
 }
 
-export async function cancelService(
-  id: string,
-  input: CancelServiceInput,
-  actor: AuditActor
-) {
+export async function cancelService(id: string, input: CancelServiceInput, actor: AuditActor) {
   return prisma.$transaction(async (tx) => {
     const service = await tx.service.findUnique({
       where: { id },

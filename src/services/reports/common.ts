@@ -36,11 +36,7 @@ export function reportDateRange(query: ReportQuery) {
   return resolveTrendRange(query);
 }
 
-export function reportPagination(
-  query: ReportQuery,
-  total: number,
-  limit = query.limit
-) {
+export function reportPagination(query: ReportQuery, total: number, limit = query.limit) {
   const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
   return {
     page: query.page,
@@ -80,11 +76,7 @@ export function csvLine(values: unknown[]): string {
   return `${values.map(csvCell).join(",")}\r\n`;
 }
 
-export function startCsv(
-  res: Response,
-  filename: string,
-  columns: ReportColumn[]
-) {
+export function startCsv(res: Response, filename: string, columns: ReportColumn[]) {
   res.status(200);
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader(

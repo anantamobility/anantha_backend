@@ -127,10 +127,7 @@ export const refresh = async(req: Request, res: Response, next: NextFunction) =>
 
         if (!sessionResult.ok) {
             console.warn("Redis unavailable: skipping session check during refresh");
-        } else if (
-            !sessionResult.value ||
-            sessionResult.value !== decoded.sessionId
-        ) {
+        } else if (!sessionResult.value || sessionResult.value !== decoded.sessionId) {
             res.clearCookie("refresh_token", cookieOptions);
 
             return res.status(403).json({
@@ -273,11 +270,7 @@ export const changePass = async(req: Request, res: Response,next: NextFunction) 
  * Admin-initiated password reset for another user. Requires user:resetPassword.
  * Does not accept self-reset; use change-password for that.
  */
-export const adminResetPassword = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const adminResetPassword = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const actor = getAuditActor(req);
     const userId = req.params.userId as string;

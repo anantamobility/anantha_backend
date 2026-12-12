@@ -7,10 +7,7 @@ export const dateRangeShape = {
   endDate: z.coerce.date().optional(),
 };
 
-export function hasValidDateRange(query: {
-  startDate?: Date;
-  endDate?: Date;
-}): boolean {
+export function hasValidDateRange(query: { startDate?: Date; endDate?: Date; }): boolean {
   return (
     !query.startDate ||
     !query.endDate ||

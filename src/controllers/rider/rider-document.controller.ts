@@ -7,11 +7,7 @@ import type {
   RiderDocumentMetadata,
 } from "../../validation/rider.js";
 
-export const listRiderDocuments = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const listRiderDocuments = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await documentService.listRiderDocuments(
       req.params.id as string,
@@ -23,11 +19,7 @@ export const listRiderDocuments = async (
   }
 };
 
-export const getRiderDocument = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getRiderDocument = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const document = await documentService.getRiderDocument(
       req.params.id as string,
@@ -39,11 +31,7 @@ export const getRiderDocument = async (
   }
 };
 
-export const uploadRiderDocument = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const uploadRiderDocument = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const document = await documentService.uploadRiderDocument(
       req.params.id as string,
@@ -57,11 +45,7 @@ export const uploadRiderDocument = async (
   }
 };
 
-export const downloadRiderDocument = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const downloadRiderDocument = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { url } = await documentService.downloadRiderDocument(
       req.params.id as string,
@@ -74,11 +58,7 @@ export const downloadRiderDocument = async (
   }
 };
 
-export const deleteRiderDocument = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const deleteRiderDocument = async (req: Request, res: Response, next: NextFunction) => {
   try {
     await documentService.deleteRiderDocument(
       req.params.id as string,

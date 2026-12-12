@@ -79,15 +79,9 @@ export function parseWaivers(value: unknown): StoredWaiver[] {
  * `billedThrough` is the cutoff of the last generate/close. A close that stops
  * mid-period leaves a partial period, so callers always allow the partial.
  */
-export function buildRentalDueView(input: {
-  rentalStartDate: Date;
-  period: CollectionPeriod;
-  billedThrough: Date;
-  rates: RentalRateFields;
-  amountCollected: Prisma.Decimal;
-  waivers?: unknown;
-  now?: Date;
-}): {
+export function buildRentalDueView(
+  input: { rentalStartDate: Date; period: CollectionPeriod; billedThrough: Date; rates: RentalRateFields; amountCollected: Prisma.Decimal; waivers?: unknown; now?: Date; }
+): {
   periods: DuePeriodView[];
   amountDue: Prisma.Decimal;
   waiverAmount: Prisma.Decimal;
@@ -181,13 +175,9 @@ export function buildRentalDueView(input: {
  * With `includePartial`, the unfinished period is appended from its start up to
  * `throughDate`, so rental close can bill the days actually used.
  */
-export function buildDuePeriods(input: {
-  startDate: Date;
-  period: CollectionPeriod;
-  throughDate: Date;
-  maxPeriods?: number;
-  includePartial?: boolean;
-}): DuePeriod[] {
+export function buildDuePeriods(
+  input: { startDate: Date; period: CollectionPeriod; throughDate: Date; maxPeriods?: number; includePartial?: boolean; }
+): DuePeriod[] {
   const { startDate, period, throughDate } = input;
   const maxPeriods = input.maxPeriods ?? 1000;
   const periods: DuePeriod[] = [];
@@ -237,12 +227,9 @@ export type RentalRateFields = {
  * monthly periods advance by UTC calendar month and the fallback uses actual
  * days in that calendar period.
  */
-export function calculateDueAmount(input: {
-  period: CollectionPeriod;
-  periodStart: Date;
-  periodEnd: Date;
-  rates: RentalRateFields;
-}): Prisma.Decimal {
+export function calculateDueAmount(
+  input: { period: CollectionPeriod; periodStart: Date; periodEnd: Date; rates: RentalRateFields; }
+): Prisma.Decimal {
   const { period, periodStart, periodEnd, rates } = input;
   const days = daysInPeriod(periodStart, periodEnd);
 
@@ -274,12 +261,9 @@ function utcDay(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-export function deriveDueStatus(input: {
-  amountCollected: Prisma.Decimal;
-  outstandingAmount: Prisma.Decimal;
-  dueDate: Date;
-  now?: Date;
-}): "PENDING" | "PARTIALLY_PAID" | "PAID" | "OVERDUE" {
+export function deriveDueStatus(
+  input: { amountCollected: Prisma.Decimal; outstandingAmount: Prisma.Decimal; dueDate: Date; now?: Date; }
+): "PENDING" | "PARTIALLY_PAID" | "PAID" | "OVERDUE" {
   const now = input.now ?? new Date();
   if (input.outstandingAmount.lte(0)) return "PAID";
   if (utcDay(input.dueDate) < utcDay(now)) return "OVERDUE";

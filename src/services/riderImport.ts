@@ -59,7 +59,7 @@ function buildAddress(row: RiderImportRowInput): CreateRiderInput["address"] {
  * Check every row. Does NOT create riders or users.
  */
 export async function validateRiderImportRows(
-  rows: RiderImportRowInput[],
+  rows: RiderImportRowInput[]
 ): Promise<RiderImportValidateResult> {
   const phones = rows.map((row) => row.phoneNumber.trim());
   const emails = rows
@@ -99,25 +99,10 @@ export async function validateRiderImportRows(
         select: { phoneNumber: true },
       }),
       emails.length
-        ? prisma.user.findMany({
-            where: {
-              email: { in: emails, mode: "insensitive" },
-              deletedAt: null,
-            },
-            select: { email: true },
-          })
+        ? prisma.user.findMany({ where: { email: { in: emails, mode: "insensitive" }, deletedAt: null, }, select: { email: true }, })
         : Promise.resolve([] as { email: string | null }[]),
       riderUniqueOr.length
-        ? prisma.rider.findMany({
-            where: {
-              deletedAt: null,
-              OR: riderUniqueOr,
-            },
-            select: {
-              aadharNumber: true,
-              panNumber: true,
-            },
-          })
+        ? prisma.rider.findMany({ where: { deletedAt: null, OR: riderUniqueOr, }, select: { aadharNumber: true, panNumber: true, }, })
         : Promise.resolve(
             [] as {
               aadharNumber: string | null;
@@ -125,19 +110,10 @@ export async function validateRiderImportRows(
             }[],
           ),
       hubCodes.length
-        ? prisma.hub.findMany({
-            where: { hubCode: { in: hubCodes, mode: "insensitive" } },
-            select: { id: true, hubCode: true },
-          })
+        ? prisma.hub.findMany({ where: { hubCode: { in: hubCodes, mode: "insensitive" } }, select: { id: true, hubCode: true }, })
         : Promise.resolve([] as { id: string; hubCode: string }[]),
       clientCodes.length
-        ? prisma.client.findMany({
-            where: {
-              clientCode: { in: clientCodes, mode: "insensitive" },
-              deletedAt: null,
-            },
-            select: { id: true, clientCode: true },
-          })
+        ? prisma.client.findMany({ where: { clientCode: { in: clientCodes, mode: "insensitive" }, deletedAt: null, }, select: { id: true, clientCode: true }, })
         : Promise.resolve(
             [] as { id: string; clientCode: string | null }[],
           ),
@@ -303,7 +279,7 @@ export async function validateRiderImportRows(
  */
 export async function importRiders(
   rows: RiderImportRowInput[],
-  actor: AuditActor,
+  actor: AuditActor
 ): Promise<RiderImportCommitResult> {
   const validated = await validateRiderImportRows(rows);
 

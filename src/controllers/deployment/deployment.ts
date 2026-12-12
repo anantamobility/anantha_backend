@@ -8,11 +8,7 @@ import type {
   ListDeploymentsQuery,
 } from "../../validation/deployment.js";
 
-export const deploymentOut = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const deploymentOut = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const deployment = await deploymentService.deploymentOut(
       req.body as DeployOutInput,
@@ -24,11 +20,7 @@ export const deploymentOut = async (
   }
 };
 
-export const deploymentIn = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const deploymentIn = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const deployment = await deploymentService.deploymentIn(
       req.params.id as string,
@@ -41,11 +33,7 @@ export const deploymentIn = async (
   }
 };
 
-export const getDeployments = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getDeployments = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await deploymentService.listDeployments(
       req.query as unknown as ListDeploymentsQuery
@@ -56,11 +44,7 @@ export const getDeployments = async (
   }
 };
 
-export const getDeploymentById = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getDeploymentById = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const deployment = await deploymentService.getDeploymentById(
       req.params.id as string

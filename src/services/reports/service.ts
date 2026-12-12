@@ -33,9 +33,7 @@ const columns = [
   { key: "description", header: "Description" },
 ];
 
-export async function serviceReport(
-  query: ServiceReportQuery
-): Promise<ReportResult> {
+export async function serviceReport(query: ServiceReportQuery): Promise<ReportResult> {
   const { startDate, endDate } = reportDateRange(query);
   const where: Prisma.ServiceWhereInput = {
     reportedAt: { gte: startDate, lte: endDate },

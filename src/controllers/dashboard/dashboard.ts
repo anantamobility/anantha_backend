@@ -4,11 +4,7 @@ import { success } from "../../utils/http.js";
 
 const ACTIVE_VEHICLE = { isActive: true, deletedAt: null } as const;
 
-export const getVehicleStatus = async (
-  _req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getVehicleStatus = async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const [total, idle, deployed, inService, damaged] = await Promise.all([
       prisma.vehicle.count({ where: ACTIVE_VEHICLE }),
@@ -17,11 +13,7 @@ export const getVehicleStatus = async (
       prisma.vehicle.count({
         where: { ...ACTIVE_VEHICLE, status: "IN_SERVICE" },
       }),
-      // The schema draft renames UNDER_REPAIR to DAMAGED; the DB enum is
-      // still the old one until that migration lands.
-      prisma.vehicle.count({
-        where: { ...ACTIVE_VEHICLE, status: "UNDER_REPAIR" },
-      }),
+      prisma.vehicle.count({ where: { ...ACTIVE_VEHICLE, status: "DAMAGED" } }),
     ]);
 
     return success(res, { total, idle, deployed, inService, damaged });
@@ -30,11 +22,7 @@ export const getVehicleStatus = async (
   }
 };
 
-export const getRiderStatus = async (
-  _req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getRiderStatus = async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const activeRider = { deletedAt: null, user: { status: "ACTIVE" } } as const;
 
@@ -53,11 +41,7 @@ export const getRiderStatus = async (
   }
 };
 
-export const getRentalStatus = async (
-  _req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getRentalStatus = async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const rows = await prisma.rental.groupBy({
       by: ["rentalType", "b2bRiderMgmt", "b2cMode"],

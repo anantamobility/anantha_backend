@@ -8,11 +8,7 @@ import type {
   PayStatementPaymentInput,
 } from "../../validation/payStatement.js";
 
-export const generatePayStatement = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const generatePayStatement = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await payStatementService.generatePayStatement(
       req.body as GeneratePayStatementInput,
@@ -24,11 +20,7 @@ export const generatePayStatement = async (
   }
 };
 
-export const getPayStatements = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getPayStatements = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await payStatementService.listPayStatements(
       req.query as unknown as ListPayStatementsQuery
@@ -39,11 +31,7 @@ export const getPayStatements = async (
   }
 };
 
-export const getPayStatementById = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getPayStatementById = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const payStatement = await payStatementService.getPayStatementById(
       req.params.id as string
@@ -54,11 +42,7 @@ export const getPayStatementById = async (
   }
 };
 
-export const payStatement = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const payStatement = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await payStatementService.payPayStatement(
       req.params.id as string,

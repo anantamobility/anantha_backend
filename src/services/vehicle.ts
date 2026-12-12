@@ -79,9 +79,9 @@ export const vehicleDetailSelect = {
   },
 } as const;
 
-// Operational lifecycle: only an IDLE vehicle can be deployed. In-service,
-// repair and out-of-service vehicles must return to IDLE before deployment.
-// DEPLOYED means actively allocated; RETIRED is terminal.
+// Operational lifecycle: only an IDLE vehicle can be deployed. In-service and
+// damaged vehicles must return to IDLE before deployment. Retirement is
+// handled through isActive/delete, not a status.
 export const ALLOWED_VEHICLE_STATUS_TRANSITIONS: Record<
   VehicleStatus,
   readonly VehicleStatus[]
@@ -89,34 +89,15 @@ export const ALLOWED_VEHICLE_STATUS_TRANSITIONS: Record<
   IDLE: [
     VehicleStatus.DEPLOYED,
     VehicleStatus.IN_SERVICE,
-    VehicleStatus.UNDER_REPAIR,
-    VehicleStatus.OUT_OF_SERVICE,
-    VehicleStatus.RETIRED,
+    VehicleStatus.DAMAGED,
   ],
   DEPLOYED: [
     VehicleStatus.IDLE,
     VehicleStatus.IN_SERVICE,
-    VehicleStatus.UNDER_REPAIR,
-    VehicleStatus.OUT_OF_SERVICE,
+    VehicleStatus.DAMAGED,
   ],
-  IN_SERVICE: [
-    VehicleStatus.IDLE,
-    VehicleStatus.UNDER_REPAIR,
-    VehicleStatus.OUT_OF_SERVICE,
-    VehicleStatus.RETIRED,
-  ],
-  UNDER_REPAIR: [
-    VehicleStatus.IDLE,
-    VehicleStatus.IN_SERVICE,
-    VehicleStatus.OUT_OF_SERVICE,
-    VehicleStatus.RETIRED,
-  ],
-  OUT_OF_SERVICE: [
-    VehicleStatus.IDLE,
-    VehicleStatus.UNDER_REPAIR,
-    VehicleStatus.RETIRED,
-  ],
-  RETIRED: [],
+  IN_SERVICE: [VehicleStatus.IDLE, VehicleStatus.DAMAGED],
+  DAMAGED: [VehicleStatus.IDLE, VehicleStatus.IN_SERVICE],
 };
 
 function tyresInput(tyres: unknown[] | null | undefined) {
@@ -131,10 +112,7 @@ async function assertHubExists(tx: Prisma.TransactionClient, hubId: string) {
   }
 }
 
-export async function createVehicle(
-  input: CreateVehicleInput,
-  actor: AuditActor
-) {
+export async function createVehicle(input: CreateVehicleInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
       if (input.hubId) await assertHubExists(tx, input.hubId);
@@ -276,11 +254,7 @@ export async function getVehicleById(id: string) {
   return safeVehicle;
 }
 
-export async function updateVehicle(
-  id: string,
-  input: UpdateVehicleInput,
-  actor: AuditActor
-) {
+export async function updateVehicle(id: string, input: UpdateVehicleInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
       const existing = await tx.vehicle.findUnique({ where: { id } });
@@ -532,8 +506,6 @@ export async function changeVehicleStatus(
         );
       }
 
-      const retiredAt =
-        nextStatus === VehicleStatus.RETIRED ? new Date() : undefined;
       const statusChangedAt = new Date();
 
       // Conditional update on the status we read guarantees that a concurrent
@@ -547,7 +519,6 @@ export async function changeVehicleStatus(
         data: {
           status: nextStatus,
           statusChangedAt,
-          ...(retiredAt ? { retiredAt } : {}),
         },
       });
 
@@ -563,7 +534,6 @@ export async function changeVehicleStatus(
         ...currentVehicle,
         status: nextStatus,
         statusChangedAt,
-        ...(retiredAt ? { retiredAt } : {}),
       };
 
       await logAudit({

@@ -21,11 +21,7 @@ const upload = multer({
   },
 }).single("file");
 
-export function uploadRiderDocument(
-  req: Request,
-  res: Response,
-  next: NextFunction
-) {
+export function uploadRiderDocument(req: Request, res: Response, next: NextFunction) {
   upload(req, res, (err: unknown) => {
     if (!err) return next();
 

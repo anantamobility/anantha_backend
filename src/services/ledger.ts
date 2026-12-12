@@ -54,11 +54,7 @@ export async function assertB2CRider(tx: Tx, riderId: string) {
   return rider;
 }
 
-export async function assertRentalBelongsToRider(
-  tx: Tx,
-  rentalId: string,
-  riderId: string
-) {
+export async function assertRentalBelongsToRider(tx: Tx, rentalId: string, riderId: string) {
   const rental = await tx.rental.findUnique({
     where: { id: rentalId },
     select: {
@@ -100,7 +96,11 @@ export type RecordLedgerEntryInput = {
  * own transaction. Never exposed as a route.
  * the only case where rider ledger entry happens is when rider is b2c aml rider
  */
-export async function recordLedgerEntry(tx: Tx, input: RecordLedgerEntryInput, createdById: string | null) {
+export async function recordLedgerEntry(
+  tx: Tx,
+  input: RecordLedgerEntryInput,
+  createdById: string | null
+) {
   if (input.amount.lte(0)) {
     throw new AppError("Ledger entry amount must be greater than 0", 400);
   }

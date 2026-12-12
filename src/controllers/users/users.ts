@@ -9,11 +9,7 @@ import type {
   UpdateUserInput,
 } from "../../validation/user.js";
 
-export const getUsers = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getUsers = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await userService.listUsers(
       req.query as unknown as ListUsersQuery
@@ -24,11 +20,7 @@ export const getUsers = async (
   }
 };
 
-export const getUserById = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getUserById = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const user = await userService.getUserById(
       req.params.id as string
@@ -39,11 +31,7 @@ export const getUserById = async (
   }
 };
 
-export const updateUser = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const updateUser = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const user = await userService.updateUser(
       req.params.id as string,
@@ -56,11 +44,7 @@ export const updateUser = async (
   }
 };
 
-export const assignUserRole = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const assignUserRole = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const user = await userService.assignUserRole(
       req.params.id as string,
@@ -73,11 +57,7 @@ export const assignUserRole = async (
   }
 };
 
-export const changeUserStatus = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const changeUserStatus = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const user = await userService.changeUserStatus(
       req.params.id as string,
@@ -90,11 +70,7 @@ export const changeUserStatus = async (
   }
 };
 
-export const revokeUserSessions = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const revokeUserSessions = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await userService.revokeUserSessions(
       req.params.id as string,
@@ -106,11 +82,7 @@ export const revokeUserSessions = async (
   }
 };
 
-export const deleteUser = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const deleteUser = async (req: Request, res: Response, next: NextFunction) => {
   try {
     await userService.deleteUser(
       req.params.id as string,

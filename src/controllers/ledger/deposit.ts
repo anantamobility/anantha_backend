@@ -8,11 +8,7 @@ import type {
   RefundDepositInput,
 } from "../../validation/deposit.js";
 
-export const getRiderDeposit = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getRiderDeposit = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await ledgerService.getRiderDeposit(
       req.params.id as string
@@ -23,11 +19,7 @@ export const getRiderDeposit = async (
   }
 };
 
-export const receiveRiderDeposit = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const receiveRiderDeposit = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await ledgerService.receiveRiderDeposit(
       req.params.id as string,
@@ -40,11 +32,7 @@ export const receiveRiderDeposit = async (
   }
 };
 
-export const refundRiderDeposit = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const refundRiderDeposit = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await ledgerService.refundRiderDeposit(
       req.params.id as string,
@@ -57,11 +45,7 @@ export const refundRiderDeposit = async (
   }
 };
 
-export const getRentalDeposit = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getRentalDeposit = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await ledgerService.getRentalDeposit(
       req.params.id as string
@@ -72,11 +56,7 @@ export const getRentalDeposit = async (
   }
 };
 
-export const getDepositLedger = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getDepositLedger = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await ledgerService.getDepositLedger(
       req.params.id as string,
@@ -88,11 +68,7 @@ export const getDepositLedger = async (
   }
 };
 
-export const receiveDeposit = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const receiveDeposit = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await ledgerService.receiveDeposit(
       req.params.id as string,
@@ -105,11 +81,7 @@ export const receiveDeposit = async (
   }
 };
 
-export const refundDeposit = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const refundDeposit = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await ledgerService.refundDeposit(
       req.params.id as string,

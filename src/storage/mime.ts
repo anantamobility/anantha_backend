@@ -20,10 +20,7 @@ export function isAllowedDocumentMime(mime: string): boolean {
  * type and returns a canonical extension. The original filename is never used
  * to build the storage key.
  */
-export function safeDocumentExtension(
-  originalName: string,
-  mime: string
-): string {
+export function safeDocumentExtension(originalName: string, mime: string): string {
   const allowed = ALLOWED_DOCUMENT_MIME_TYPES[mime];
   if (!allowed) {
     throw new AppError(

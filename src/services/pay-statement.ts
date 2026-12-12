@@ -115,10 +115,7 @@ function payStatementLineTypeForEntry(
   }
 }
 
-export async function generatePayStatement(
-  input: GeneratePayStatementInput,
-  actor: AuditActor
-) {
+export async function generatePayStatement(input: GeneratePayStatementInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
       const rider = await assertB2CRider(tx, input.riderId);

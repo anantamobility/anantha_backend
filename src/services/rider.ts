@@ -150,10 +150,7 @@ async function assertHubExists(tx: Prisma.TransactionClient, hubId: string) {
   }
 }
 
-async function assertClientExists(
-  tx: Prisma.TransactionClient,
-  clientId: string
-) {
+async function assertClientExists(tx: Prisma.TransactionClient, clientId: string) {
   const client = await tx.client.findUnique({ where: { id: clientId } });
   if (!client) {
     throw new AppError("Client not found", 404);
@@ -168,10 +165,7 @@ export function addressInput(
   return address as Prisma.InputJsonValue;
 }
 
-export async function createRider(
-  input: CreateRiderInput,
-  actor: AuditActor
-) {
+export async function createRider(input: CreateRiderInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
       if (input.hubId) await assertHubExists(tx, input.hubId);
@@ -326,11 +320,7 @@ export async function getRiderById(id: string) {
   return withRiderStatus(safeRider);
 }
 
-export async function updateRider(
-  id: string,
-  input: UpdateRiderInput,
-  actor: AuditActor
-) {
+export async function updateRider(id: string, input: UpdateRiderInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
       const existing = await tx.rider.findUnique({ where: { id } });

@@ -64,7 +64,7 @@ function buildAddress(row: StaffImportRowInput): CreateStaffInput["address"] {
  * Check every row. Does NOT create staff or users.
  */
 export async function validateStaffImportRows(
-  rows: StaffImportRowInput[],
+  rows: StaffImportRowInput[]
 ): Promise<StaffImportValidateResult> {
   const phones = rows.map((row) => row.phoneNumber.trim());
   const emails = rows
@@ -108,26 +108,10 @@ export async function validateStaffImportRows(
       select: { phoneNumber: true },
     }),
     emails.length
-      ? prisma.user.findMany({
-          where: {
-            email: { in: emails, mode: "insensitive" },
-            deletedAt: null,
-          },
-          select: { email: true },
-        })
+      ? prisma.user.findMany({ where: { email: { in: emails, mode: "insensitive" }, deletedAt: null, }, select: { email: true }, })
       : Promise.resolve([] as { email: string | null }[]),
     staffUniqueOr.length
-      ? prisma.staff.findMany({
-          where: {
-            deletedAt: null,
-            OR: staffUniqueOr,
-          },
-          select: {
-            employeeCode: true,
-            aadharNumber: true,
-            panNumber: true,
-          },
-        })
+      ? prisma.staff.findMany({ where: { deletedAt: null, OR: staffUniqueOr, }, select: { employeeCode: true, aadharNumber: true, panNumber: true, }, })
       : Promise.resolve(
           [] as {
             employeeCode: string | null;
@@ -136,16 +120,10 @@ export async function validateStaffImportRows(
           }[],
         ),
     hubCodes.length
-      ? prisma.hub.findMany({
-          where: { hubCode: { in: hubCodes, mode: "insensitive" } },
-          select: { id: true, hubCode: true },
-        })
+      ? prisma.hub.findMany({ where: { hubCode: { in: hubCodes, mode: "insensitive" } }, select: { id: true, hubCode: true }, })
       : Promise.resolve([] as { id: string; hubCode: string }[]),
     roleNames.length
-      ? prisma.role.findMany({
-          where: { name: { in: roleNames } },
-          select: { id: true, name: true },
-        })
+      ? prisma.role.findMany({ where: { name: { in: roleNames } }, select: { id: true, name: true }, })
       : Promise.resolve([] as { id: string; name: string }[]),
   ]);
 
@@ -328,7 +306,7 @@ export async function validateStaffImportRows(
  */
 export async function importStaff(
   rows: StaffImportRowInput[],
-  actor: AuditActor,
+  actor: AuditActor
 ): Promise<StaffImportCommitResult> {
   const validated = await validateStaffImportRows(rows);
 

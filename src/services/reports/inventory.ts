@@ -62,9 +62,7 @@ function mapBalance(row: BalanceRow) {
   };
 }
 
-export async function inventoryReport(
-  query: InventoryReportQuery
-): Promise<ReportResult> {
+export async function inventoryReport(query: InventoryReportQuery): Promise<ReportResult> {
   const { startDate, endDate } = reportDateRange(query);
   const where: Prisma.InventoryBalanceWhereInput = {
     updatedAt: { gte: startDate, lte: endDate },

@@ -86,9 +86,7 @@ function mapSpare(row: SpareRow) {
   };
 }
 
-export async function sparesReport(
-  query: SparesReportQuery
-): Promise<ReportResult> {
+export async function sparesReport(query: SparesReportQuery): Promise<ReportResult> {
   const { startDate, endDate } = reportDateRange(query);
   const where: Prisma.SparePartWhereInput = {
     createdAt: { gte: startDate, lte: endDate },

@@ -11,11 +11,7 @@ import type {
 } from "../../validation/rider.js";
 import type { RiderImportBody } from "../../validation/riderImport.js";
 
-export const createRider = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const createRider = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const rider = await riderService.createRider(
       req.body as CreateRiderInput,
@@ -27,11 +23,7 @@ export const createRider = async (
   }
 };
 
-export const getRiders = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getRiders = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await riderService.listRiders(
       req.query as unknown as ListRidersQuery
@@ -42,11 +34,7 @@ export const getRiders = async (
   }
 };
 
-export const getRiderById = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const getRiderById = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const rider = await riderService.getRiderById(
       req.params.id as string
@@ -57,11 +45,7 @@ export const getRiderById = async (
   }
 };
 
-export const updateRider = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const updateRider = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const rider = await riderService.updateRider(
       req.params.id as string,
@@ -74,11 +58,7 @@ export const updateRider = async (
   }
 };
 
-export const changeRiderStatus = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const changeRiderStatus = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await riderService.changeRiderStatus(
       req.params.id as string,
@@ -91,11 +71,7 @@ export const changeRiderStatus = async (
   }
 };
 
-export const deleteRiderById = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const deleteRiderById = async (req: Request, res: Response, next: NextFunction) => {
   try {
     await riderService.deleteRider(
       req.params.id as string,
@@ -107,11 +83,7 @@ export const deleteRiderById = async (
   }
 };
 
-export const validateRiderImport = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
+export const validateRiderImport = async (req: Request, res: Response, next: NextFunction,) => {
   try {
     const body = req.body as RiderImportBody;
     const result = await riderImportService.validateRiderImportRows(body.rows);
@@ -129,11 +101,7 @@ export const validateRiderImport = async (
   }
 };
 
-export const importRiders = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
+export const importRiders = async (req: Request, res: Response, next: NextFunction,) => {
   try {
     const body = req.body as RiderImportBody;
     const result = await riderImportService.importRiders(
