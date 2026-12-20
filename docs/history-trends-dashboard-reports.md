@@ -26,25 +26,54 @@ they are limited to `ADMIN` and `SUPERVISOR`.
 GET /dashboard
 ```
 
-Query parameters:
+Returns a live snapshot in one read. It takes no query parameters and is not
+date-filtered.
 
-| Query | Description |
+```json
+{
+  "success": true,
+  "data": {
+    "vehicles": { "active": 42, "idle": 10, "service": 3, "damaged": 1, "total": 56 },
+    "riders": { "active": 38, "idle": 7, "total": 45 },
+    "collections": {
+      "total": "125000.00",
+      "received": "98000.00",
+      "pendingRiders": "18000.00",
+      "overdueRiders": "9000.00"
+    }
+  }
+}
+```
+
+| Section | Field | Definition |
+| --- | --- | --- |
+| `vehicles` | `active` | Non-deleted, active vehicles with status `DEPLOYED` |
+| | `idle` | Status `IDLE` |
+| | `service` | Status `IN_SERVICE` |
+| | `damaged` | Status `DAMAGED` |
+| | `total` | Sum of the four statuses |
+| `riders` | `active` | Non-deleted riders with `user.status = ACTIVE` and an `ACTIVE` deployment |
+| | `idle` | Same active riders with no `ACTIVE` deployment |
+| | `total` | `active + idle` |
+| `collections` | `total` | Sum of `RentalDue.amountDue` for B2C (rider) rentals |
+| | `received` | Sum of `RentalDue.amountCollected` for B2C dues |
+| | `pendingRiders` | Sum of B2C `outstandingAmount` not yet past due |
+| | `overdueRiders` | Sum of B2C `outstandingAmount` where `oldestUnpaidPeriodEnd` is before today (UTC) |
+
+Collection amounts cover generated rent dues only. Deposit receipts are
+excluded, and the `received`, `pendingRiders` and `overdueRiders` buckets add up
+to `total`. Overdue is derived from the calendar day of
+`oldestUnpaidPeriodEnd`, so it does not depend on the last persisted
+`RentalDue.status`. Money is returned as a 2-decimal string.
+
+The per-section routes remain available. Their legacy response keys are kept for
+existing clients (`deployed` maps to `active`, `inService` maps to `service`):
+
+| Route | Response |
 | --- | --- |
-| `startDate`, `endDate` | Inclusive UTC range. Defaults to the last 30 days. |
-| `groupBy` | Accepted for compatibility; live aggregates do not build trend periods. |
-
-The response includes:
-
-- `live.vehicles`: total and counts by status.
-- `live.riders`: total and counts by status.
-- `collectionDue`: collection totals plus B2C/B2B splits from
-  `RentalCollectionDue` and `Collection`.
-- `deposits`: required, received, refunded, deducted and outstanding balances
-  derived from deposit transactions.
-
-Collection amounts are based on collections with `receivedAt` in the selected
-range. Due amounts are based on `RentalCollectionDue.dueDate` in the selected
-range.
+| `GET /dashboard/vehicles` | `{ total, idle, deployed, inService, damaged }` |
+| `GET /dashboard/riders` | `{ total, deployed, idle }` |
+| `GET /dashboard/rentals` | B2B and B2C active rental splits |
 
 ## Reports
 
