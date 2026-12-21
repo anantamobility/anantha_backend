@@ -477,7 +477,8 @@ model Hub {
   updatedAt    DateTime @updatedAt @db.Timestamptz(3)
   
 
-  vehicles          Vehicle[]
+  assignedVehicles     Vehicle[] @relation("VehicleAssignedHub")
+  baseLocationVehicles Vehicle[] @relation("VehicleBaseLocation")
   staff             Staff[]
   riders            Rider[]
   rentals           Rental[]
@@ -496,8 +497,10 @@ model Hub {
 model Vehicle {
   id                 String  @id @default(uuid(7))
   registrationNumber String  @unique @db.VarChar(15)
-  hubId              String?
-  hub                Hub?    @relation(fields: [hubId], references: [id], onDelete: Restrict)
+  assignedHubId      String?
+  assignedHub        Hub?    @relation("VehicleAssignedHub", fields: [assignedHubId], references: [id], onDelete: Restrict)
+  baseLocationId     String?
+  baseLocation       Hub?    @relation("VehicleBaseLocation", fields: [baseLocationId], references: [id], onDelete: Restrict)
   make               String?
   model              String?
   year               Int?
@@ -558,7 +561,8 @@ model Vehicle {
   replacementAssignmentsOriginal ReplacementAssignment[] @relation("ReplacementOriginalVehicle")
   replacementAssignmentsProvided ReplacementAssignment[] @relation("ReplacementAssignedVehicle")
 
-  @@index([hubId])
+  @@index([assignedHubId])
+  @@index([baseLocationId])
   @@index([status])
   @@map("vehicles")
 }

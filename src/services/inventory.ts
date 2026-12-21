@@ -612,7 +612,7 @@ export async function consumeSpareForService(
       status: true,
       responsibleParty: true,
       vehicleId: true,
-      vehicle: { select: { hubId: true } },
+      vehicle: { select: { baseLocationId: true } },
     },
   });
 
@@ -632,10 +632,10 @@ export async function consumeSpareForService(
 
   const spare = await assertSpare(tx, input.spareId, { requireActive: true });
 
-  const hubId = input.hubId ?? service.vehicle.hubId;
+  const hubId = input.hubId ?? service.vehicle.baseLocationId;
   if (!hubId) {
     throw new AppError(
-      "A hubId is required because the vehicle has no hub and no hubId was supplied",
+      "A hubId is required because the vehicle has no base location and no hubId was supplied",
       400
     );
   }
@@ -740,7 +740,7 @@ export async function returnServiceSpare(input: ServiceReturnInput, actor: Audit
         serviceNumber: true,
         status: true,
         vehicleId: true,
-        vehicle: { select: { hubId: true } },
+        vehicle: { select: { baseLocationId: true } },
       },
     });
 
@@ -756,10 +756,10 @@ export async function returnServiceSpare(input: ServiceReturnInput, actor: Audit
 
     const spare = await assertSpare(tx, input.spareId);
 
-    const hubId = input.hubId ?? service.vehicle.hubId;
+    const hubId = input.hubId ?? service.vehicle.baseLocationId;
     if (!hubId) {
       throw new AppError(
-        "A hubId is required because the vehicle has no hub and no hubId was supplied",
+        "A hubId is required because the vehicle has no base location and no hubId was supplied",
         400
       );
     }

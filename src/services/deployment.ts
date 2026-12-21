@@ -61,12 +61,19 @@ export async function deploymentOut(input: DeployOutInput, actor: AuditActor) {
           id: true,
           registrationNumber: true,
           status: true,
+          baseLocationId: true,
           deletedAt: true,
         },
       });
 
       if (!vehicle || vehicle.deletedAt) {
         throw new AppError("Vehicle not found", 404);
+      }
+      if (vehicle.baseLocationId !== input.outHubId) {
+        throw new AppError(
+          "outHubId must match the vehicle's current base location",
+          409
+        );
       }
       if (vehicle.status !== "IDLE") {
         throw new AppError(
@@ -164,6 +171,14 @@ export async function deploymentIn(id: string, input: DeployInInput, actor: Audi
         );
       }
 
+      const hub = await tx.hub.findUnique({
+        where: { id: input.inHubId },
+        select: { id: true },
+      });
+      if (!hub) {
+        throw new AppError("Hub not found", 404);
+      }
+
       const openServices = await tx.service.count({
         where: {
           vehicleId: deployment.vehicleId,
@@ -185,7 +200,11 @@ export async function deploymentIn(id: string, input: DeployInInput, actor: Audi
 
       await tx.vehicle.update({
         where: { id: deployment.vehicleId },
-        data: { status: returnStatus, statusChangedAt: new Date() },
+        data: {
+          status: returnStatus,
+          statusChangedAt: new Date(),
+          baseLocationId: input.inHubId,
+        },
       });
 
       await logAudit({
@@ -199,6 +218,7 @@ export async function deploymentIn(id: string, input: DeployInInput, actor: Audi
           endDate,
           endOdometer: updated.endOdometer,
           inHubId: input.inHubId,
+          baseLocationId: input.inHubId,
           vehicleStatus: returnStatus,
         },
         summary: `${actor.userName} deployed vehicle ${deployment.vehicle.registrationNumber} in to hub ${input.inHubId}.`,

@@ -46,7 +46,7 @@ export async function serviceReport(query: ServiceReportQuery): Promise<ReportRe
   }
   if (query.vehicleId) where.vehicleId = query.vehicleId;
   if (query.rentalId) where.rentalId = query.rentalId;
-  if (query.hubId) where.vehicle = { hubId: query.hubId };
+  if (query.hubId) where.vehicle = { baseLocationId: query.hubId };
   if (query.search) {
     where.OR = [
       { serviceNumber: { contains: query.search, mode: "insensitive" } },
@@ -77,7 +77,7 @@ export async function serviceReport(query: ServiceReportQuery): Promise<ReportRe
         vehicle: {
           select: {
             registrationNumber: true,
-            hub: { select: { hubCode: true, name: true } },
+            baseLocation: { select: { hubCode: true, name: true } },
           },
         },
         rental: { select: { rentalNumber: true } },
@@ -139,8 +139,8 @@ export async function serviceReport(query: ServiceReportQuery): Promise<ReportRe
         responsibleParty: row.responsibleParty,
         vehicleRegistration: row.vehicle.registrationNumber,
         rentalNumber: row.rental?.rentalNumber ?? "",
-        hubCode: row.vehicle.hub?.hubCode ?? "",
-        hubName: row.vehicle.hub?.name ?? "",
+        hubCode: row.vehicle.baseLocation?.hubCode ?? "",
+        hubName: row.vehicle.baseLocation?.name ?? "",
         reportedAt: row.reportedAt,
         startedAt: row.startedAt,
         completedAt: row.completedAt,

@@ -149,13 +149,20 @@ async function main() {
     },
   });
 
-  for (const registrationNumber of ["TSTVEH1", "TSTVEH2"]) {
+  for (const registrationNumber of ["TS00ST1000", "TS01EH2000"]) {
     await prisma.vehicle.upsert({
       where: { registrationNumber },
-      update: { hubId: hub.id, status: "IDLE", isActive: true, deletedAt: null },
+      update: {
+        assignedHubId: hub.id,
+        baseLocationId: hub.id,
+        status: "IDLE",
+        isActive: true,
+        deletedAt: null,
+      },
       create: {
         registrationNumber,
-        hubId: hub.id,
+        assignedHubId: hub.id,
+        baseLocationId: hub.id,
         make: "Test",
         model: "EV",
       },

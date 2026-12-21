@@ -38,7 +38,7 @@ export async function vehicleReport(query: VehicleReportQuery): Promise<ReportRe
 
   if (query.status) where.status = query.status;
   if (query.isActive !== undefined) where.isActive = query.isActive;
-  if (query.hubId) where.hubId = query.hubId;
+  if (query.hubId) where.baseLocationId = query.hubId;
   if (query.search) {
     where.OR = [
       { registrationNumber: { contains: query.search, mode: "insensitive" } },
@@ -63,7 +63,7 @@ export async function vehicleReport(query: VehicleReportQuery): Promise<ReportRe
         acquiredAt: true,
         retiredAt: true,
         createdAt: true,
-        hub: { select: { hubCode: true, name: true } },
+        baseLocation: { select: { hubCode: true, name: true } },
         assignments: {
           where: { status: "ACTIVE" },
           orderBy: { startDate: "desc" },
@@ -110,8 +110,8 @@ export async function vehicleReport(query: VehicleReportQuery): Promise<ReportRe
         vin: row.vin ?? "",
         status: row.status,
         isActive: row.isActive,
-        hubCode: row.hub?.hubCode ?? "",
-        hubName: row.hub?.name ?? "",
+        hubCode: row.baseLocation?.hubCode ?? "",
+        hubName: row.baseLocation?.name ?? "",
         currentRiderCode: assignment?.rider?.riderCode ?? "",
         currentRiderName: assignment?.rider?.fullName ?? "",
         currentRentalNumber: assignment?.rental?.rentalNumber ?? "",

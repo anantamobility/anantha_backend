@@ -8,7 +8,9 @@ import {
   listHubsQuerySchema,
   updateHubSchema,
 } from "../validation/hub.js";
+import { assignHubVehiclesSchema } from "../validation/vehicle.js";
 import {
+  assignHubVehicles,
   createHub,
   deleteHub,
   getHubById,
@@ -25,6 +27,15 @@ r.get("/", verifyToken, authorize("hub", "read", { policy: false }), validate(li
 r.get("/:id", verifyToken, validate(idParamSchema, "params"), authorize("hub", "read"), getHubById);
 
 r.patch("/:id", verifyToken, validate(idParamSchema, "params"), authorize("hub", "update"), validate(updateHubSchema), updateHub);
+
+r.post(
+  "/:id/assign-vehicles",
+  verifyToken,
+  validate(idParamSchema, "params"),
+  authorize("vehicle", "update", { policy: false }),
+  validate(assignHubVehiclesSchema),
+  assignHubVehicles
+);
 
 r.delete( "/:id", verifyToken, validate(idParamSchema, "params"), authorize("hub", "delete"), deleteHub);
 

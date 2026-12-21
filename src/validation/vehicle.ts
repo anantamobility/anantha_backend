@@ -35,7 +35,6 @@ const vehicleBaseSchema = z.object({
     .trim()
     .min(1, "registrationNumber is required")
     .max(15, "registrationNumber must be at most 15 characters"),
-  hubId: optionalNullableUuid("hubId"),
   make: optionalNullableString(100),
   model: optionalNullableString(100),
   year: z
@@ -98,7 +97,12 @@ export const listVehiclesQuerySchema = paginationQuerySchema
   .extend(searchQuerySchema.shape)
   .extend({
     status: vehicleStatusSchema.optional(),
-    hubId: z.uuid("hubId must be a valid UUID").optional(),
+    assignedHubId: z.uuid("assignedHubId must be a valid UUID").optional(),
+    baseLocationId: z.uuid("baseLocationId must be a valid UUID").optional(),
+    unassigned: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .optional(),
     make: z.string().trim().min(1).max(100).optional(),
     model: z.string().trim().min(1).max(100).optional(),
     isActive: z
@@ -128,6 +132,20 @@ export const changeVehicleStatusSchema = z
   })
   .strict();
 
+export const assignHubVehiclesSchema = z
+  .object({
+    vehicleIds: z
+      .array(z.uuid("vehicleIds must contain valid UUIDs"))
+      .min(1, "vehicleIds must contain at least one vehicle")
+      .max(500, "vehicleIds cannot exceed 500")
+      .refine(
+        (ids) => new Set(ids).size === ids.length,
+        "vehicleIds must not contain duplicates"
+      ),
+  })
+  .strict();
+
+export type AssignHubVehiclesInput = z.infer<typeof assignHubVehiclesSchema>;
 export type CreateVehicleInput = z.infer<typeof createVehicleSchema>;
 export type UpdateVehicleInput = z.infer<typeof updateVehicleSchema>;
 export type ListVehiclesQuery = z.infer<typeof listVehiclesQuerySchema>;

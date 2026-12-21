@@ -20,7 +20,10 @@ let token = "";
 let rider: { id: string; b2cMode: string | null };
 let originalRiderDeposit = new Prisma.Decimal(0);
 let hubId = "";
+let secondHubId = "";
 let vehicleId = "";
+let originalVehicleBaseLocationId: string | null = null;
+let tempVehicleIds: string[] = [];
 let rentalId = "";
 let rateCardId = "";
 let dueId = "";
@@ -59,12 +62,29 @@ beforeAll(async () => {
   expect(hub, "no active hub in the DB").toBeTruthy();
   hubId = hub!.id;
 
-  const vehicle = await prisma.vehicle.findFirst({
-    where: { status: "IDLE", isActive: true, deletedAt: null },
+  const secondHub = await prisma.hub.create({
+    data: {
+      hubCode: `SMK-${Date.now()}`,
+      name: `Smoke second hub ${Date.now()}`,
+      city: "guntur",
+      state: "Andhra Pradesh",
+    },
     select: { id: true },
   });
-  expect(vehicle, "no IDLE vehicle in the DB").toBeTruthy();
+  secondHubId = secondHub.id;
+
+  const vehicle = await prisma.vehicle.findFirst({
+    where: {
+      status: "IDLE",
+      isActive: true,
+      deletedAt: null,
+      baseLocationId: hubId,
+    },
+    select: { id: true, baseLocationId: true },
+  });
+  expect(vehicle, "no IDLE vehicle at the active hub").toBeTruthy();
   vehicleId = vehicle!.id;
+  originalVehicleBaseLocationId = vehicle!.baseLocationId;
 
   const rateCard = await request(app)
     .post("/ratecards")
@@ -165,6 +185,21 @@ afterAll(async () => {
     });
     await prisma.rateCard.delete({ where: { id: rateCardId } });
   }
+  if (vehicleId) {
+    await prisma.vehicle.update({
+      where: { id: vehicleId },
+      data: { baseLocationId: originalVehicleBaseLocationId },
+    });
+  }
+  if (secondHubId) {
+    await prisma.hub.deleteMany({ where: { id: secondHubId } });
+  }
+  if (tempVehicleIds.length > 0) {
+    await prisma.auditLog.deleteMany({
+      where: { resource: "Vehicle", resourceId: { in: tempVehicleIds } },
+    });
+    await prisma.vehicle.deleteMany({ where: { id: { in: tempVehicleIds } } });
+  }
   if (rider) {
     await prisma.rider.update({
       where: { id: rider.id },
@@ -175,6 +210,76 @@ afterAll(async () => {
 });
 
 describe("rental dues + collections", () => {
+  it("creates unassigned vehicles and rejects hub fields on create", async () => {
+    const suffix = Date.now().toString(36).slice(-6).toUpperCase();
+    const registrations = [`SMKA${suffix}`, `SMKB${suffix}`];
+
+    for (const registrationNumber of registrations) {
+      const res = await request(app)
+        .post("/vehicles")
+        .set("authorization", `Bearer ${token}`)
+        .send({ registrationNumber, make: "Smoke", model: "EV" });
+
+      expect(res.status, res.text).toBe(201);
+      expect(res.body.data.vehicle.assignedHubId).toBeNull();
+      expect(res.body.data.vehicle.baseLocationId).toBeNull();
+      tempVehicleIds.push(res.body.data.vehicle.id);
+    }
+
+    const rejected = await request(app)
+      .post("/vehicles")
+      .set("authorization", `Bearer ${token}`)
+      .send({
+        registrationNumber: `SMKC${suffix}`,
+        hubId,
+      });
+    expect(rejected.status, rejected.text).toBe(400);
+  });
+
+  it("lists unassigned vehicles and assigns them to a hub in bulk", async () => {
+    const listed = await request(app)
+      .get("/vehicles?unassigned=true&search=SMK")
+      .set("authorization", `Bearer ${token}`);
+
+    expect(listed.status, listed.text).toBe(200);
+    const listedIds = (listed.body.data.vehicles as { id: string }[]).map(
+      (vehicle) => vehicle.id
+    );
+    for (const id of tempVehicleIds) expect(listedIds).toContain(id);
+
+    const res = await request(app)
+      .post(`/hubs/${hubId}/assign-vehicles`)
+      .set("authorization", `Bearer ${token}`)
+      .send({ vehicleIds: tempVehicleIds });
+
+    expect(res.status, res.text).toBe(200);
+    expect(res.body.data.assignedCount).toBe(tempVehicleIds.length);
+    for (const vehicle of res.body.data.vehicles) {
+      expect(vehicle.assignedHubId).toBe(hubId);
+      expect(vehicle.assignedHub.id).toBe(hubId);
+      expect(vehicle.baseLocationId).toBe(hubId);
+      expect(vehicle.baseLocation.id).toBe(hubId);
+    }
+  });
+
+  it("rejects assigning an already assigned vehicle", async () => {
+    const res = await request(app)
+      .post(`/hubs/${hubId}/assign-vehicles`)
+      .set("authorization", `Bearer ${token}`)
+      .send({ vehicleIds: tempVehicleIds });
+
+    expect(res.status, res.text).toBe(409);
+  });
+
+  it("rejects hub and base location changes through vehicle patch", async () => {
+    const res = await request(app)
+      .patch(`/vehicles/${tempVehicleIds[0]}`)
+      .set("authorization", `Bearer ${token}`)
+      .send({ assignedHubId: hubId, baseLocationId: secondHubId });
+
+    expect(res.status, res.text).toBe(400);
+  });
+
   it("creates a weekly rental that started 30 days ago", async () => {
     const res = await request(app)
       .post("/rentals")
@@ -209,6 +314,16 @@ describe("rental dues + collections", () => {
       .set("authorization", `Bearer ${token}`);
 
     expect(removed.status, removed.text).toBe(409);
+  });
+
+  it("rejects deploy-out from a hub other than the vehicle base location", async () => {
+    const res = await request(app)
+      .post("/deployments/deploy-out")
+      .set("authorization", `Bearer ${token}`)
+      .send({ rentalId, vehicleId, outHubId: secondHubId });
+
+    expect(res.status, res.text).toBe(409);
+    expect(res.body.message).toContain("base location");
   });
 
   it("does not deploy out a vehicle that is already deployed", async () => {
@@ -450,8 +565,17 @@ describe("rental dues + collections", () => {
     const returned = await request(app)
       .post(`/deployments/${deployment!.id}/deploy-in`)
       .set("authorization", `Bearer ${token}`)
-      .send({ inHubId: hubId });
+      .send({ inHubId: secondHubId });
     expect(returned.status, returned.text).toBe(200);
+
+    const moved = await prisma.vehicle.findUnique({
+      where: { id: vehicleId },
+      select: { assignedHubId: true, baseLocationId: true },
+    });
+    expect(moved).toEqual({
+      assignedHubId: hubId,
+      baseLocationId: secondHubId,
+    });
 
     const res = await request(app)
       .patch(`/rentals/${rentalId}/close`)

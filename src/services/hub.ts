@@ -10,7 +10,8 @@ import type {
 } from "../validation/hub.js";
 
 const hubDependencySelect = {
-  vehicles: true,
+  assignedVehicles: true,
+  baseLocationVehicles: true,
   staff: true,
   riders: true,
   rentals: true,
@@ -132,7 +133,7 @@ export async function getHubById(id: string) {
     where: { id },
     include: {
       _count: {
-        select: { vehicles: true, staff: true, riders: true },
+        select: { assignedVehicles: true, staff: true, riders: true },
       },
     },
   });

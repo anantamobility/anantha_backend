@@ -6,22 +6,10 @@ import { createVehicleSchema } from "./vehicle.js";
 
 /**
  * One row from the Excel/CSV file.
- * - Excel sends hubCode (human code), not hubId (database UUID).
- * - We omit tyres for v1 (hard to put in a spreadsheet).
- * - We omit hubId because we use hubCode instead.
+ * Vehicles are created unassigned; tyres are omitted for v1.
  */
 export const vehicleImportRowSchema = createVehicleSchema
-  .omit({
-    hubId: true,
-    tyres: true,
-  })
-  .extend({
-    hubCode: z
-      .string()
-      .trim()
-      .min(1, "hubCode is required")
-      .max(50, "hubCode must be at most 50 characters"),
-  })
+  .omit({ tyres: true })
   .strict();
 
 /**

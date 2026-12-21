@@ -260,6 +260,7 @@ async function assignVehicleWithinTransaction(
       registrationNumber: true,
       status: true,
       isActive: true,
+      baseLocationId: true,
       deletedAt: true,
     },
   });
@@ -278,6 +279,9 @@ async function assignVehicleWithinTransaction(
       `Vehicle is not available for assignment (current status: ${vehicle.status})`,
       409
     );
+  }
+  if (!input.rental.hubId || vehicle.baseLocationId !== input.rental.hubId) {
+    throw new AppError("Vehicle base location must match the rental hub", 409);
   }
 
   const activeForVehicle = await tx.vehicleDeployment.count({

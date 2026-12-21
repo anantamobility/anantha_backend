@@ -19,7 +19,10 @@ export const vehicleHubSelect = {
 export const vehicleListSelect = {
   id: true,
   registrationNumber: true,
-  hubId: true,
+  assignedHubId: true,
+  assignedHub: { select: vehicleHubSelect },
+  baseLocationId: true,
+  baseLocation: { select: vehicleHubSelect },
   make: true,
   model: true,
   year: true,
@@ -32,7 +35,6 @@ export const vehicleListSelect = {
   isActive: true,
   createdAt: true,
   updatedAt: true,
-  hub: { select: vehicleHubSelect },
 } as const;
 
 export const vehicleDetailSelect = {
@@ -105,21 +107,11 @@ function tyresInput(tyres: unknown[] | null | undefined) {
   return tyres as Prisma.InputJsonValue;
 }
 
-async function assertHubExists(tx: Prisma.TransactionClient, hubId: string) {
-  const hub = await tx.hub.findUnique({ where: { id: hubId } });
-  if (!hub) {
-    throw new AppError("Hub not found", 404);
-  }
-}
-
 export async function createVehicle(input: CreateVehicleInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
-      if (input.hubId) await assertHubExists(tx, input.hubId);
-
       const data: Prisma.VehicleUncheckedCreateInput = {
         registrationNumber: input.registrationNumber,
-        hubId: input.hubId ?? null,
         make: input.make ?? null,
         model: input.model ?? null,
         year: input.year ?? null,
@@ -196,11 +188,27 @@ export async function createVehicle(input: CreateVehicleInput, actor: AuditActor
 }
 
 export async function listVehicles(query: ListVehiclesQuery) {
-  const { page, limit, search, status, hubId, make, model, isActive } = query;
+  const {
+    page,
+    limit,
+    search,
+    status,
+    assignedHubId,
+    baseLocationId,
+    unassigned,
+    make,
+    model,
+    isActive,
+  } = query;
 
   const where: Prisma.VehicleWhereInput = { deletedAt: null };
   if (status) where.status = status;
-  if (hubId) where.hubId = hubId;
+  if (unassigned) {
+    where.assignedHubId = null;
+  } else if (assignedHubId) {
+    where.assignedHubId = assignedHubId;
+  }
+  if (baseLocationId) where.baseLocationId = baseLocationId;
   if (typeof isActive === "boolean") where.isActive = isActive;
   if (make) where.make = { equals: make, mode: "insensitive" };
   if (model) where.model = { equals: model, mode: "insensitive" };
@@ -261,22 +269,10 @@ export async function updateVehicle(id: string, input: UpdateVehicleInput, actor
       if (!existing || existing.deletedAt) {
         throw new AppError("Vehicle not found", 404);
       }
-      if (input.hubId !== undefined && input.hubId !== null) {
-      }
-
-      if (
-        input.hubId !== undefined &&
-        input.hubId !== null &&
-        input.hubId !== existing.hubId
-      ) {
-        await assertHubExists(tx, input.hubId);
-      }
-
       const data: Prisma.VehicleUncheckedUpdateInput = {};
       if (input.registrationNumber !== undefined) {
         data.registrationNumber = input.registrationNumber;
       }
-      if (input.hubId !== undefined) data.hubId = input.hubId;
       if (input.make !== undefined) data.make = input.make;
       if (input.model !== undefined) data.model = input.model;
       if (input.year !== undefined) data.year = input.year;

@@ -29,11 +29,8 @@ export type VehicleImportValidateResult = {
 export async function validateVehicleImportRows(
   rows: VehicleImportRowInput[]
 ): Promise<VehicleImportValidateResult> {
-  // 1) Collect all registration numbers and hub codes from the file
+  // 1) Collect all registration numbers from the file
   const registrations = rows.map((row) => row.registrationNumber.trim());
-  const hubCodes = [
-    ...new Set(rows.map((row) => row.hubCode.trim().toUpperCase())),
-  ];
 
   // 2) Find which registration numbers already exist in the database
   const existingVehicles = await prisma.vehicle.findMany({
@@ -47,19 +44,7 @@ export async function validateVehicleImportRows(
     existingVehicles.map((v) => v.registrationNumber),
   );
 
-  // 3) Find hubs for the hub codes in the file
-  const hubs = await prisma.hub.findMany({
-    where: {
-      hubCode: { in: hubCodes, mode: "insensitive" },
-    },
-    select: { id: true, hubCode: true },
-  });
-  // Map: "BLR01" -> hub uuid
-  const hubIdByCode = new Map(
-    hubs.map((h) => [h.hubCode.toUpperCase(), h.id]),
-  );
-
-  // 4) Track duplicates inside the same file
+  // 3) Track duplicates inside the same file
   const seenInFile = new Set<string>();
 
   const results: VehicleImportRowResult[] = [];
@@ -69,7 +54,6 @@ export async function validateVehicleImportRows(
     const errors: string[] = [];
 
     const registrationNumber = row.registrationNumber.trim();
-    const hubCodeKey = row.hubCode.trim().toUpperCase();
 
     // Duplicate inside this upload
     if (seenInFile.has(registrationNumber)) {
@@ -87,23 +71,14 @@ export async function validateVehicleImportRows(
       );
     }
 
-    // Hub must exist
-    const hubId = hubIdByCode.get(hubCodeKey);
-    if (!hubId) {
-      errors.push(`Hub not found for hubCode: ${row.hubCode}`);
-    }
-
     if (errors.length > 0) {
       results.push({ rowIndex: i, ok: false, errors });
       continue;
     }
 
-    // Build payload for createVehicle (uses hubId, not hubCode)
-    const { hubCode: _hubCode, ...rest } = row;
     const payload: CreateVehicleInput = {
-      ...rest,
+      ...row,
       registrationNumber,
-      hubId,
     };
 
     results.push({ rowIndex: i, ok: true, errors: [], payload });
