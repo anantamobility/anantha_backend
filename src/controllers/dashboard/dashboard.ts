@@ -87,7 +87,7 @@ export const getVehicleStatus = async (_req: Request, res: Response, next: NextF
       // The schema draft renames UNDER_REPAIR to DAMAGED; the DB enum is
       // still the old one until that migration lands.
       prisma.vehicle.count({
-        where: { ...ACTIVE_VEHICLE, status: "UNDER_REPAIR" },
+        where: { ...ACTIVE_VEHICLE, status: "DAMAGED" },
       }),
     ]);
 
