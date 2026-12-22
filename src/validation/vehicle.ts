@@ -30,7 +30,7 @@ const vehicleBaseSchema = z.object({
     .string()
     .trim()
     .min(1, "registrationNumber is required")
-    .max(15, "registrationNumber must be at most 15 characters"),
+    .max(10, "registrationNumber must be at most 10 characters"),
   make: optionalNullableString(100),
   model: optionalNullableString(100),
   year: z
