@@ -170,7 +170,6 @@ enum ApprovalStatus {
   PENDING
   APPROVED
   REJECTED
-  CANCELLED
 }
 
 enum ApprovalType {

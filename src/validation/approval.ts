@@ -9,7 +9,6 @@ export const approvalStatusSchema = z.enum([
   "PENDING",
   "APPROVED",
   "REJECTED",
-  "CANCELLED",
 ]);
 
 export const approvalTypeSchema = z.enum(["RENTAL_DEPOSIT_SHORTFALL"]);

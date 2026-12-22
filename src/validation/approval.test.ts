@@ -97,9 +97,12 @@ describe("listApprovalsQuerySchema", () => {
     expect(result.status).toBe("PENDING");
   });
 
-  it("rejects unknown status", () => {
+  it("rejects unknown status and removed CANCELLED status", () => {
     expect(listApprovalsQuerySchema.safeParse({ status: "OPEN" }).success).toBe(
       false
     );
+    expect(
+      listApprovalsQuerySchema.safeParse({ status: "CANCELLED" }).success
+    ).toBe(false);
   });
 });

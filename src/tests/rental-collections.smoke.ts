@@ -792,9 +792,19 @@ describe("rental dues + collections", () => {
     expect(approval.payload.deposit.amount).toBe("1000");
     expect(await prisma.rental.count()).toBe(before);
 
-    const listed = await request(app)
+    const forbiddenList = await request(app)
       .get("/approvals?status=PENDING")
       .set("authorization", `Bearer ${supervisorToken}`);
+    expect(forbiddenList.status, forbiddenList.text).toBe(403);
+
+    const forbiddenGet = await request(app)
+      .get(`/approvals/${approval.id}`)
+      .set("authorization", `Bearer ${supervisorToken}`);
+    expect(forbiddenGet.status, forbiddenGet.text).toBe(403);
+
+    const listed = await request(app)
+      .get("/approvals?status=PENDING")
+      .set("authorization", `Bearer ${token}`);
     expect(listed.status, listed.text).toBe(200);
     expect(
       (listed.body.data.approvals as { id: string }[]).map((row) => row.id)
