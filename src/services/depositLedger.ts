@@ -3,6 +3,7 @@ import prisma from "../database/prismaClient.js";
 import { AppError } from "../utils/errors.js";
 import { logAudit, type AuditActor } from "../utils/log.js";
 import { toDecimal } from "./rental-schedule.js";
+import { depositSplit, refundableBalance } from "../utils/deposit.js";
 import type {
   DepositLedgerQuery,
   ReceiveDepositInput,
@@ -15,6 +16,8 @@ export const depositSelect = {
   id: true,
   riderId: true,
   amountRequired: true,
+  nonRefundableAmount: true,
+  refundableAmount: true,
   status: true,
   dueDate: true,
   notes: true,
@@ -64,16 +67,24 @@ async function depositTotals(tx: Tx, depositId: string) {
 export async function getDepositBalanceByRider(tx: Tx, riderId: string) {
   const deposit = await tx.deposit.findUnique({
     where: { riderId },
-    select: { id: true },
+    select: { id: true, nonRefundableAmount: true },
   });
   if (!deposit) {
     return {
       credits: new Prisma.Decimal(0),
       debits: new Prisma.Decimal(0),
       balance: new Prisma.Decimal(0),
+      refundableBalance: new Prisma.Decimal(0),
     };
   }
-  return depositTotals(tx, deposit.id);
+  const totals = await depositTotals(tx, deposit.id);
+  return {
+    ...totals,
+    refundableBalance: refundableBalance(
+      totals.balance,
+      toDecimal(deposit.nonRefundableAmount)
+    ),
+  };
 }
 
 export async function getDepositBalanceByDeposit(tx: Tx, depositId: string) {
@@ -105,7 +116,12 @@ export async function getOrCreateDepositForRider(tx: Tx, riderId: string) {
 
   return tx.deposit.upsert({
     where: { riderId },
-    create: { riderId, amountRequired, status: "REQUIRED" },
+    create: {
+      riderId,
+      amountRequired,
+      ...depositSplit(amountRequired),
+      status: "REQUIRED",
+    },
     update: {},
     select: depositSelect,
   });
@@ -123,18 +139,33 @@ export async function syncRiderDepositAmount(
 ) {
   const existing = await tx.deposit.findUnique({
     where: { riderId },
-    select: { id: true, amountRequired: true },
+    select: {
+      id: true,
+      amountRequired: true,
+      nonRefundableAmount: true,
+      refundableAmount: true,
+    },
   });
 
   if (!existing) {
     if (amountRequired.lte(0)) return null;
     return tx.deposit.create({
-      data: { riderId, amountRequired, status: "REQUIRED" },
+      data: {
+        riderId,
+        amountRequired,
+        ...depositSplit(amountRequired),
+        status: "REQUIRED",
+      },
       select: depositSelect,
     });
   }
 
-  if (toDecimal(existing.amountRequired).eq(amountRequired)) {
+  const split = depositSplit(amountRequired);
+  if (
+    toDecimal(existing.amountRequired).eq(amountRequired) &&
+    toDecimal(existing.nonRefundableAmount).eq(split.nonRefundableAmount) &&
+    toDecimal(existing.refundableAmount).eq(split.refundableAmount)
+  ) {
     return existing;
   }
 
@@ -148,7 +179,7 @@ export async function syncRiderDepositAmount(
 
   return tx.deposit.update({
     where: { id: existing.id },
-    data: { amountRequired },
+    data: { amountRequired, ...split },
     select: depositSelect,
   });
 }
@@ -182,17 +213,31 @@ export async function recordDepositLedgerEntry(
 ) {
   const deposit = await getOrCreateDepositForRider(tx, input.riderId);
 
-  if (input.direction === "DEBIT") {
-    await tx.$queryRaw`SELECT id FROM deposits WHERE id = ${deposit.id} FOR UPDATE`;
-  }
+  await tx.$queryRaw`SELECT id FROM deposits WHERE id = ${deposit.id} FOR UPDATE`;
 
   const before = await depositTotals(tx, deposit.id);
 
-  if (input.direction === "DEBIT" && before.balance.lt(input.amount)) {
+  if (
+    input.direction === "CREDIT" &&
+    before.balance.add(input.amount).gt(toDecimal(deposit.amountRequired))
+  ) {
     throw new AppError(
-      "Security deposit balance is insufficient for this transaction",
+      "Security deposit receipt exceeds the required deposit amount",
       409
     );
+  }
+
+  if (input.direction === "DEBIT") {
+    const available = refundableBalance(
+      before.balance,
+      toDecimal(deposit.nonRefundableAmount)
+    );
+    if (available.lt(input.amount)) {
+      throw new AppError(
+        "Security deposit refundable balance is insufficient for this transaction",
+        409
+      );
+    }
   }
 
   const payrollReceipt =
@@ -310,6 +355,10 @@ export async function recordDepositLedgerEntry(
     deposit: updatedDeposit,
     transaction,
     balance: afterTotals.balance,
+    refundableBalance: refundableBalance(
+      afterTotals.balance,
+      toDecimal(deposit.nonRefundableAmount)
+    ),
     credits: afterTotals.credits,
     debits: afterTotals.debits,
     duplicate: false,
@@ -432,6 +481,10 @@ async function depositResponse(riderId: string) {
   return {
     deposit,
     balance: totals.balance,
+    refundableBalance: refundableBalance(
+      totals.balance,
+      toDecimal(deposit.nonRefundableAmount)
+    ),
     totalCredits: totals.credits,
     totalDebits: totals.debits,
   };
@@ -457,7 +510,7 @@ export async function getRentalDeposit(rentalId: string) {
 export async function getDepositLedger(depositId: string, query: DepositLedgerQuery) {
   const deposit = await prisma.deposit.findUnique({
     where: { id: depositId },
-    select: { id: true },
+    select: { id: true, nonRefundableAmount: true },
   });
 
   if (!deposit) {
@@ -484,6 +537,10 @@ export async function getDepositLedger(depositId: string, query: DepositLedgerQu
   return {
     depositId: deposit.id,
     balance: totals.balance,
+    refundableBalance: refundableBalance(
+      totals.balance,
+      toDecimal(deposit.nonRefundableAmount)
+    ),
     totalCredits: totals.credits,
     totalDebits: totals.debits,
     transactions,

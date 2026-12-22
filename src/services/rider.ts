@@ -11,6 +11,7 @@ import {
   RIDER_STATUS_TRANSITIONS,
 } from "./user.js";
 import { generateRiderId } from "../utils/idGenerator.js";
+import { SECURITY_DEPOSIT_AMOUNT } from "../utils/deposit.js";
 import { syncRiderDepositAmount } from "./depositLedger.js";
 import type {
   ChangeRiderStatusInput,
@@ -210,7 +211,7 @@ export async function createRider(input: CreateRiderInput, actor: AuditActor) {
         b2bRiderMgmt: input.b2bRiderMgmt ?? null,
         clientId: input.clientId ?? null,
         hubId: input.hubId ?? null,
-        securityDepositAmount: new Prisma.Decimal(input.securityDepositAmount ?? 0),
+        securityDepositAmount: new Prisma.Decimal(SECURITY_DEPOSIT_AMOUNT),
         onboardedAt: new Date(),
       };
 
@@ -224,7 +225,7 @@ export async function createRider(input: CreateRiderInput, actor: AuditActor) {
       await syncRiderDepositAmount(
         tx,
         rider.id,
-        new Prisma.Decimal(input.securityDepositAmount ?? 0)
+        new Prisma.Decimal(SECURITY_DEPOSIT_AMOUNT)
       );
       const { address: _address, ...riderAudit } = rider;
 
@@ -327,9 +328,6 @@ export async function updateRider(id: string, input: UpdateRiderInput, actor: Au
       if (!existing || existing.deletedAt) {
         throw new AppError("Rider not found", 404);
       }
-      if (input.hubId !== undefined && input.hubId !== null) {
-      }
-
       if (
         input.hubId !== undefined &&
         input.hubId !== null &&
@@ -408,12 +406,6 @@ export async function updateRider(id: string, input: UpdateRiderInput, actor: Au
       }
       if (input.clientId !== undefined) data.clientId = input.clientId;
       if (input.hubId !== undefined) data.hubId = input.hubId;
-      if (input.securityDepositAmount !== undefined) {
-        data.securityDepositAmount =
-          input.securityDepositAmount === null
-            ? new Prisma.Decimal(0)
-            : new Prisma.Decimal(input.securityDepositAmount);
-      }
 
       const address = addressInput(input.address);
       if (address !== undefined) data.address = address;
@@ -423,14 +415,6 @@ export async function updateRider(id: string, input: UpdateRiderInput, actor: Au
         data,
         select: riderDetailSelect,
       });
-
-      if (input.securityDepositAmount !== undefined) {
-        await syncRiderDepositAmount(
-          tx,
-          rider.id,
-          new Prisma.Decimal(input.securityDepositAmount ?? 0)
-        );
-      }
 
       const { address: _oldAddress, ...riderBefore } = existing;
       const { address: _newAddress, ...riderAfter } = rider;

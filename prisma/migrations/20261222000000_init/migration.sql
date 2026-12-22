@@ -1,3 +1,6 @@
+-- CreateSchema
+CREATE SCHEMA IF NOT EXISTS "public";
+
 -- CreateEnum
 CREATE TYPE "AccountStatus" AS ENUM ('ONBOARDING', 'ACTIVE', 'SUSPENDED', 'INACTIVE', 'TERMINATED');
 
@@ -29,7 +32,10 @@ CREATE TYPE "RentalStatus" AS ENUM ('ACTIVE', 'COMPLETED', 'TERMINATED', 'CANCEL
 CREATE TYPE "AssignmentStatus" AS ENUM ('ACTIVE', 'COMPLETED', 'TRANSFERRED', 'CANCELLED');
 
 -- CreateEnum
-CREATE TYPE "VehicleStatus" AS ENUM ('IDLE', 'DEPLOYED', 'IN_SERVICE', 'UNDER_REPAIR', 'OUT_OF_SERVICE', 'RETIRED');
+CREATE TYPE "VehicleStatus" AS ENUM ('IDLE', 'DEPLOYED', 'IN_SERVICE', 'DAMAGED');
+
+-- CreateEnum
+CREATE TYPE "BatteryType" AS ENUM ('SINGLE_BATTERY', 'DOUBLE_BATTERY');
 
 -- CreateEnum
 CREATE TYPE "EmploymentType" AS ENUM ('INTERN', 'TRAINEE', 'FULL_TIME', 'PART_TIME', 'CONSULTANT');
@@ -192,7 +198,7 @@ CREATE TABLE "riders" (
     "bankAccountNumber" TEXT,
     "bankIfsc" TEXT,
     "bankHolderName" TEXT,
-    "securityDepositAmount" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "securityDepositAmount" DECIMAL(14,2) NOT NULL DEFAULT 5000,
     "rentalType" "RentalType" NOT NULL,
     "b2cMode" "B2CMode",
     "b2bRiderMgmt" "B2BRiderMgmt",
@@ -229,20 +235,17 @@ CREATE TABLE "hubs" (
 CREATE TABLE "vehicles" (
     "id" TEXT NOT NULL,
     "registrationNumber" VARCHAR(15) NOT NULL,
-    "hubId" TEXT,
+    "assignedHubId" TEXT,
+    "baseLocationId" TEXT,
     "make" TEXT,
     "model" TEXT,
     "year" INTEGER,
     "color" TEXT,
-    "vehicleType" TEXT,
-    "vehicleCategory" TEXT,
-    "batteryType" TEXT,
+    "batteryType" "BatteryType" NOT NULL,
     "batteryCapacity" INTEGER,
     "nominalRange" INTEGER,
     "chargingOptions" TEXT,
     "chargerProvided" BOOLEAN,
-    "noOfTyres" INTEGER,
-    "tyres" JSONB,
     "batteryNumber" TEXT,
     "batteryModelNumber" TEXT,
     "batteryBrand" TEXT,
@@ -331,7 +334,7 @@ CREATE TABLE "rate_cards" (
     "code" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
-    "vehicleCategory" TEXT,
+    "batteryType" "BatteryType" NOT NULL,
     "vehicleModel" TEXT,
     "rentalType" "RentalType",
     "collectionPeriod" "CollectionPeriod" NOT NULL DEFAULT 'WEEKLY',
@@ -407,6 +410,8 @@ CREATE TABLE "deposits" (
     "id" TEXT NOT NULL,
     "riderId" TEXT NOT NULL,
     "amountRequired" DECIMAL(14,2) NOT NULL,
+    "nonRefundableAmount" DECIMAL(14,2) NOT NULL,
+    "refundableAmount" DECIMAL(14,2) NOT NULL,
     "status" "DepositStatus" NOT NULL DEFAULT 'REQUIRED',
     "dueDate" TIMESTAMPTZ(3),
     "notes" TEXT,
@@ -860,7 +865,10 @@ CREATE UNIQUE INDEX "vehicles_registrationNumber_key" ON "vehicles"("registratio
 CREATE UNIQUE INDEX "vehicles_vin_key" ON "vehicles"("vin");
 
 -- CreateIndex
-CREATE INDEX "vehicles_hubId_idx" ON "vehicles"("hubId");
+CREATE INDEX "vehicles_assignedHubId_idx" ON "vehicles"("assignedHubId");
+
+-- CreateIndex
+CREATE INDEX "vehicles_baseLocationId_idx" ON "vehicles"("baseLocationId");
 
 -- CreateIndex
 CREATE INDEX "vehicles_status_idx" ON "vehicles"("status");
@@ -890,7 +898,7 @@ CREATE INDEX "clients_deletedAt_idx" ON "clients"("deletedAt");
 CREATE UNIQUE INDEX "rate_cards_code_key" ON "rate_cards"("code");
 
 -- CreateIndex
-CREATE INDEX "rate_cards_vehicleCategory_idx" ON "rate_cards"("vehicleCategory");
+CREATE INDEX "rate_cards_batteryType_idx" ON "rate_cards"("batteryType");
 
 -- CreateIndex
 CREATE INDEX "rate_cards_rentalType_idx" ON "rate_cards"("rentalType");
@@ -1166,7 +1174,10 @@ ALTER TABLE "riders" ADD CONSTRAINT "riders_clientId_fkey" FOREIGN KEY ("clientI
 ALTER TABLE "riders" ADD CONSTRAINT "riders_hubId_fkey" FOREIGN KEY ("hubId") REFERENCES "hubs"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "vehicles" ADD CONSTRAINT "vehicles_hubId_fkey" FOREIGN KEY ("hubId") REFERENCES "hubs"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "vehicles" ADD CONSTRAINT "vehicles_assignedHubId_fkey" FOREIGN KEY ("assignedHubId") REFERENCES "hubs"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "vehicles" ADD CONSTRAINT "vehicles_baseLocationId_fkey" FOREIGN KEY ("baseLocationId") REFERENCES "hubs"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "client_contracts" ADD CONSTRAINT "client_contracts_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "clients"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

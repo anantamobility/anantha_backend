@@ -9,21 +9,39 @@ import { vehicleImportRowSchema } from "./vehicleImport.js";
 const HUB = "0199f5a0-0000-7000-8000-000000000001";
 const VEHICLE_A = "0199f5a0-0000-7000-8000-000000000011";
 const VEHICLE_B = "0199f5a0-0000-7000-8000-000000000012";
+const VEHICLE = { registrationNumber: "KA01AB1234", batteryType: "SINGLE_BATTERY" };
 
 describe("vehicle hub validation", () => {
   it("rejects hub fields on create and update", () => {
     for (const field of ["hubId", "assignedHubId", "baseLocationId"]) {
       expect(
-        createVehicleSchema.safeParse({ registrationNumber: "KA01AB1234", [field]: HUB }).success
+        createVehicleSchema.safeParse({ ...VEHICLE, [field]: HUB }).success
       ).toBe(false);
       expect(updateVehicleSchema.safeParse({ [field]: HUB }).success).toBe(false);
     }
   });
 
-  it("accepts a strict create body without hub fields", () => {
+  it("requires a valid battery type", () => {
     expect(createVehicleSchema.safeParse({ registrationNumber: "KA01AB1234" }).success).toBe(
-      true
+      false
     );
+    expect(
+      createVehicleSchema.safeParse({
+        registrationNumber: "KA01AB1234",
+        batteryType: "TRIPLE_BATTERY",
+      }).success
+    ).toBe(false);
+    expect(createVehicleSchema.safeParse(VEHICLE).success).toBe(true);
+    expect(
+      createVehicleSchema.safeParse({
+        ...VEHICLE,
+        batteryType: "DOUBLE_BATTERY",
+      }).success
+    ).toBe(true);
+  });
+
+  it("accepts a strict create body without hub fields", () => {
+    expect(createVehicleSchema.safeParse(VEHICLE).success).toBe(true);
   });
 
   it("validates bulk assignment vehicle ids", () => {
@@ -42,12 +60,9 @@ describe("vehicle hub validation", () => {
   it("rejects hubCode and hub fields on import rows", () => {
     for (const field of ["hubCode", "hubId", "assignedHubId", "baseLocationId"]) {
       expect(
-        vehicleImportRowSchema.safeParse({ registrationNumber: "KA01AB1234", [field]: HUB })
-          .success
+        vehicleImportRowSchema.safeParse({ ...VEHICLE, [field]: HUB }).success
       ).toBe(false);
     }
-    expect(vehicleImportRowSchema.safeParse({ registrationNumber: "KA01AB1234" }).success).toBe(
-      true
-    );
+    expect(vehicleImportRowSchema.safeParse(VEHICLE).success).toBe(true);
   });
 });

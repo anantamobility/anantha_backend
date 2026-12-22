@@ -6,11 +6,9 @@ import { createVehicleSchema } from "./vehicle.js";
 
 /**
  * One row from the Excel/CSV file.
- * Vehicles are created unassigned; tyres are omitted for v1.
+ * Vehicles are created unassigned.
  */
-export const vehicleImportRowSchema = createVehicleSchema
-  .omit({ tyres: true })
-  .strict();
+export const vehicleImportRowSchema = createVehicleSchema;
 
 /**
  * The whole API body: a list of rows.

@@ -53,10 +53,11 @@ async function main() {
 
   await prisma.rateCard.upsert({
     where: { code: "RC-TEST-B2C" },
-    update: {},
+    update: { batteryType: "SINGLE_BATTERY" },
     create: {
       code: "RC-TEST-B2C",
       name: "Test B2C weekly",
+      batteryType: "SINGLE_BATTERY",
       rentalType: "B2C",
       collectionPeriod: "WEEKLY",
       dailyRate: "250",
@@ -66,10 +67,11 @@ async function main() {
 
   await prisma.rateCard.upsert({
     where: { code: "RC-TEST-B2B" },
-    update: {},
+    update: { batteryType: "SINGLE_BATTERY" },
     create: {
       code: "RC-TEST-B2B",
       name: "Test B2B weekly",
+      batteryType: "SINGLE_BATTERY",
       rentalType: "B2B",
       collectionPeriod: "WEEKLY",
       dailyRate: "300",
@@ -87,7 +89,7 @@ async function main() {
     update: {
       userId: b2cUser.id,
       hubId: hub.id,
-      securityDepositAmount: "2000",
+      securityDepositAmount: "5000",
       deletedAt: null,
     },
     create: {
@@ -97,17 +99,23 @@ async function main() {
       rentalType: "B2C",
       b2cMode: "AML_RIDER",
       hubId: hub.id,
-      securityDepositAmount: "2000",
+      securityDepositAmount: "5000",
       onboardedAt: new Date(),
     },
     select: { id: true },
   });
   await prisma.deposit.upsert({
     where: { riderId: b2cRider.id },
-    update: {},
+    update: {
+      amountRequired: "5000",
+      nonRefundableAmount: "3000",
+      refundableAmount: "2000",
+    },
     create: {
       riderId: b2cRider.id,
-      amountRequired: "2000",
+      amountRequired: "5000",
+      nonRefundableAmount: "3000",
+      refundableAmount: "2000",
       status: "REQUIRED",
     },
   });
@@ -123,7 +131,7 @@ async function main() {
       userId: b2bUser.id,
       clientId: client.id,
       hubId: hub.id,
-      securityDepositAmount: "2000",
+      securityDepositAmount: "5000",
       deletedAt: null,
     },
     create: {
@@ -134,17 +142,23 @@ async function main() {
       b2bRiderMgmt: "CLIENT_MANAGED",
       clientId: client.id,
       hubId: hub.id,
-      securityDepositAmount: "2000",
+      securityDepositAmount: "5000",
       onboardedAt: new Date(),
     },
     select: { id: true },
   });
   await prisma.deposit.upsert({
     where: { riderId: b2bRider.id },
-    update: {},
+    update: {
+      amountRequired: "5000",
+      nonRefundableAmount: "3000",
+      refundableAmount: "2000",
+    },
     create: {
       riderId: b2bRider.id,
-      amountRequired: "2000",
+      amountRequired: "5000",
+      nonRefundableAmount: "3000",
+      refundableAmount: "2000",
       status: "REQUIRED",
     },
   });
@@ -155,6 +169,7 @@ async function main() {
       update: {
         assignedHubId: hub.id,
         baseLocationId: hub.id,
+        batteryType: "SINGLE_BATTERY",
         status: "IDLE",
         isActive: true,
         deletedAt: null,
@@ -163,6 +178,7 @@ async function main() {
         registrationNumber,
         assignedHubId: hub.id,
         baseLocationId: hub.id,
+        batteryType: "SINGLE_BATTERY",
         make: "Test",
         model: "EV",
       },

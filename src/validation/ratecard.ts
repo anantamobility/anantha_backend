@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { paginationQuerySchema, searchQuerySchema } from "./common.js";
+import { batteryTypeSchema } from "./vehicle.js";
 
 export const rentalTypeSchema = z.enum(["B2C", "B2B"]);
 export const collectionPeriodSchema = z.enum(["WEEKLY", "MONTHLY"]);
@@ -39,13 +40,7 @@ const rateCardBaseShape = {
   code: rateCardCodeSchema.optional(),
   name: z.string().trim().min(1, "name is required").max(200),
   description: z.string().trim().min(1).max(2000).nullable().optional(),
-  vehicleCategory: z
-    .string()
-    .trim()
-    .min(1)
-    .max(100, "vehicleCategory cannot exceed 100 characters")
-    .nullable()
-    .optional(),
+  batteryType: batteryTypeSchema,
   rentalType: rentalTypeSchema.nullable().optional(),
   collectionPeriod: collectionPeriodSchema.optional(),
   dailyRate: moneySchema(4, "dailyRate", { positive: true }),
@@ -68,12 +63,7 @@ export const updateRateCardSchema = z
 export const listRateCardsQuerySchema = paginationQuerySchema
   .extend(searchQuerySchema.shape)
   .extend({
-    vehicleCategory: z
-      .string()
-      .trim()
-      .min(1)
-      .max(100, "vehicleCategory cannot exceed 100 characters")
-      .optional(),
+    batteryType: batteryTypeSchema.optional(),
     rentalType: rentalTypeSchema.optional(),
     isActive: z
       .enum(["true", "false"])

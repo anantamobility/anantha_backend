@@ -37,9 +37,11 @@ export async function collectionsReport(query: CollectionsReportQuery): Promise<
   if (query.paymentMethod) where.paymentMethod = query.paymentMethod;
   if (query.clientId) where.clientId = query.clientId;
   if (query.riderId) where.riderId = query.riderId;
-  if (query.rentalId) where.rentalDue = { rentalId: query.rentalId };
-  if (query.hubId) {
-    where.rentalDue = { rental: { hubId: query.hubId } };
+  if (query.rentalId || query.hubId) {
+    where.rentalDue = {
+      ...(query.rentalId ? { rentalId: query.rentalId } : {}),
+      ...(query.hubId ? { rental: { hubId: query.hubId } } : {}),
+    };
   }
   if (query.search) {
     where.OR = [

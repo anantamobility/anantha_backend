@@ -37,14 +37,6 @@ const optionalNullableUuid = (field: string) =>
 const optionalNullableString = (max: number) =>
   z.string().trim().min(1).max(max).nullable().optional();
 
-const moneyString = z
-  .union([z.string(), z.number()])
-  .transform((value) => (typeof value === "number" ? String(value) : value.trim()))
-  .refine(
-    (value) => /^\d+(\.\d{1,2})?$/.test(value),
-    "securityDepositAmount must be a non-negative decimal with at most 2 decimal places"
-  );
-
 const phoneNumberSchema = z
   .string()
   .trim()
@@ -80,7 +72,6 @@ const riderBaseShape = {
   dateOfLastWorkingDay: z.coerce.date().nullable().optional(),
   bankName: optionalNullableString(100),
   branch: optionalNullableString(100),
-  securityDepositAmount: moneyString.nullable().optional(),
   rentalType: rentalTypeSchema,
   b2cMode: b2cModeSchema.nullable().optional(),
   b2bRiderMgmt: b2bRiderMgmtSchema.nullable().optional(),

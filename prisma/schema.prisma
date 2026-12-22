@@ -80,6 +80,11 @@ enum VehicleStatus {
   DAMAGED
 }
 
+enum BatteryType {
+  SINGLE_BATTERY
+  DOUBLE_BATTERY
+}
+
 enum EmploymentType {
   INTERN
   TRAINEE
@@ -397,7 +402,6 @@ model Staff {
   @@map("staff")
 }
 
-//p
 model Rider {
   id                    String    @id @default(uuid(7))
   userId                String    @unique
@@ -426,7 +430,7 @@ model Rider {
   bankIfsc            String?
   bankHolderName      String?
 
-  securityDepositAmount Decimal @default(0) @db.Decimal(14, 2)
+  securityDepositAmount Decimal @default(5000) @db.Decimal(14, 2)
 
   rentalType   RentalType
   b2cMode      B2CMode?
@@ -460,7 +464,6 @@ model Rider {
   @@map("riders")
 }
 
-//p
 model Hub {
   id           String   @id @default(uuid(7))
   name         String   @unique
@@ -493,7 +496,6 @@ model Hub {
   @@map("hubs")
 }
 
-//p
 model Vehicle {
   id                 String  @id @default(uuid(7))
   registrationNumber String  @unique @db.VarChar(15)
@@ -506,15 +508,12 @@ model Vehicle {
   year               Int?
   color              String?
 
-  vehicleType      String?
-  vehicleCategory  String?
-  batteryType      String?
+  batteryType      BatteryType 
   batteryCapacity  Int?
   nominalRange     Int?
   chargingOptions  String? // slow | fast
   chargerProvided  Boolean?
-  noOfTyres        Int?
-  tyres            Json?   @db.JsonB // [{ position, size, serialNumber, brand }]
+
   batteryNumber       String?
   batteryModelNumber  String?
   batteryBrand        String?
@@ -635,7 +634,7 @@ model RateCard {
   code            String      @unique
   name            String
   description     String?
-  vehicleCategory String?
+  batteryType    BatteryType
   vehicleModel    String?
   rentalType      RentalType?
   collectionPeriod CollectionPeriod @default(WEEKLY)
@@ -652,7 +651,7 @@ model RateCard {
 
   rentals         Rental[]
 
-  @@index([vehicleCategory])
+  @@index([batteryType])
   @@index([rentalType])
   @@index([isActive])
   @@index([deletedAt])
@@ -755,11 +754,13 @@ model VehicleDeployment {
 
 //not considered as revenue. only held p
 model Deposit {
-  id             String           @id @default(uuid(7))
-  riderId        String           @unique
-  rider          Rider            @relation(fields: [riderId], references: [id], onDelete: Restrict)
-  amountRequired Decimal          @db.Decimal(14, 2)
-  status         DepositStatus    @default(REQUIRED)
+  id                     String           @id @default(uuid(7))
+  riderId                String           @unique
+  rider                  Rider            @relation(fields: [riderId], references: [id], onDelete: Restrict)
+  amountRequired         Decimal          @db.Decimal(14, 2)
+  nonRefundableAmount    Decimal          @db.Decimal(14, 2)
+  refundableAmount       Decimal          @db.Decimal(14, 2)
+  status                 DepositStatus    @default(REQUIRED)
   dueDate        DateTime?        @db.Timestamptz(3)
   notes          String?
   createdAt      DateTime         @default(now()) @db.Timestamptz(3)

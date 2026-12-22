@@ -39,15 +39,11 @@ export const vehicleListSelect = {
 
 export const vehicleDetailSelect = {
   ...vehicleListSelect,
-  vehicleCategory: true,
-  vehicleType: true,
   batteryType: true,
   batteryCapacity: true,
   nominalRange: true,
   chargingOptions: true,
   chargerProvided: true,
-  noOfTyres: true,
-  tyres: true,
   batteryNumber: true,
   batteryModelNumber: true,
   batteryBrand: true,
@@ -102,11 +98,6 @@ export const ALLOWED_VEHICLE_STATUS_TRANSITIONS: Record<
   DAMAGED: [VehicleStatus.IDLE, VehicleStatus.IN_SERVICE],
 };
 
-function tyresInput(tyres: unknown[] | null | undefined) {
-  if (tyres === undefined || tyres === null) return undefined;
-  return tyres as Prisma.InputJsonValue;
-}
-
 export async function createVehicle(input: CreateVehicleInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
@@ -120,14 +111,11 @@ export async function createVehicle(input: CreateVehicleInput, actor: AuditActor
         status: VehicleStatus.IDLE,
         statusChangedAt: new Date(),
         isActive: input.isActive ?? true,
-        vehicleCategory: input.vehicleCategory ?? null,
-        vehicleType: input.vehicleType ?? null,
-        batteryType: input.batteryType ?? null,
+        batteryType: input.batteryType,
         batteryCapacity: input.batteryCapacity ?? null,
         nominalRange: input.nominalRange ?? null,
         chargingOptions: input.chargingOptions ?? null,
         chargerProvided: input.chargerProvided ?? null,
-        noOfTyres: input.noOfTyres ?? null,
         batteryNumber: input.batteryNumber ?? null,
         batteryModelNumber: input.batteryModelNumber ?? null,
         batteryBrand: input.batteryBrand ?? null,
@@ -154,9 +142,6 @@ export async function createVehicle(input: CreateVehicleInput, actor: AuditActor
         insuranceThirdParty: input.insuranceThirdParty ?? null,
       };
 
-      const tyres = tyresInput(input.tyres);
-      if (tyres !== undefined) data.tyres = tyres;
-
       if (input.acquiredAt !== undefined) data.acquiredAt = input.acquiredAt;
 
       const vehicle = await tx.vehicle.create({
@@ -164,14 +149,12 @@ export async function createVehicle(input: CreateVehicleInput, actor: AuditActor
         select: vehicleDetailSelect,
       });
 
-      const { tyres: _tyres, ...vehicleAudit } = vehicle;
-
       await logAudit({
         ...actor,
         action: "CREATE",
         resource: "Vehicle",
         resourceId: vehicle.id,
-        newData: vehicleAudit,
+        newData: vehicle,
         summary: `${actor.userName} created vehicle ${vehicle.registrationNumber}.`,
         db: tx,
         throwOnError: true,
@@ -280,10 +263,6 @@ export async function updateVehicle(id: string, input: UpdateVehicleInput, actor
       if (input.vin !== undefined) data.vin = input.vin;
       if (input.acquiredAt !== undefined) data.acquiredAt = input.acquiredAt;
       if (input.isActive !== undefined) data.isActive = input.isActive;
-      if (input.vehicleCategory !== undefined) {
-        data.vehicleCategory = input.vehicleCategory;
-      }
-      if (input.vehicleType !== undefined) data.vehicleType = input.vehicleType;
       if (input.batteryType !== undefined) data.batteryType = input.batteryType;
       if (input.batteryCapacity !== undefined) {
         data.batteryCapacity = input.batteryCapacity;
@@ -295,7 +274,6 @@ export async function updateVehicle(id: string, input: UpdateVehicleInput, actor
       if (input.chargerProvided !== undefined) {
         data.chargerProvided = input.chargerProvided;
       }
-      if (input.noOfTyres !== undefined) data.noOfTyres = input.noOfTyres;
       if (input.batteryNumber !== undefined) {
         data.batteryNumber = input.batteryNumber;
       }
@@ -361,25 +339,19 @@ export async function updateVehicle(id: string, input: UpdateVehicleInput, actor
         data.insuranceThirdParty = input.insuranceThirdParty;
       }
 
-      const tyres = tyresInput(input.tyres);
-      if (tyres !== undefined) data.tyres = tyres;
-
       const vehicle = await tx.vehicle.update({
         where: { id },
         data,
         select: vehicleDetailSelect,
       });
 
-      const { tyres: _oldTyres, ...vehicleBefore } = existing;
-      const { tyres: _newTyres, ...vehicleAfter } = vehicle;
-
       await logAudit({
         ...actor,
         action: "UPDATE",
         resource: "Vehicle",
         resourceId: vehicle.id,
-        oldData: vehicleBefore,
-        newData: vehicleAfter,
+        oldData: existing,
+        newData: vehicle,
         summary: `${actor.userName} updated vehicle ${vehicle.registrationNumber}.`,
         db: tx,
         throwOnError: true,
@@ -437,16 +409,13 @@ export async function deleteVehicle(id: string, actor: AuditActor) {
         select: vehicleDetailSelect,
       });
 
-      const { tyres: _oldTyres, ...vehicleBefore } = existing;
-      const { tyres: _newTyres, ...vehicleAfter } = vehicle;
-
       await logAudit({
         ...actor,
         action: "DELETE",
         resource: "Vehicle",
         resourceId: vehicle.id,
-        oldData: vehicleBefore,
-        newData: vehicleAfter,
+        oldData: existing,
+        newData: vehicle,
         summary: `${actor.userName} deleted vehicle ${vehicle.registrationNumber}.`,
         db: tx,
         throwOnError: true,

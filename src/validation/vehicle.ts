@@ -8,6 +8,11 @@ export const vehicleStatusSchema = z.enum([
   "DAMAGED",
 ]);
 
+export const batteryTypeSchema = z.enum([
+  "SINGLE_BATTERY",
+  "DOUBLE_BATTERY",
+]);
+
 const optionalNullableUuid = (field: string) =>
   z.uuid(`${field} must be a valid UUID`).nullable().optional();
 
@@ -19,15 +24,6 @@ const currentYear = new Date().getFullYear();
 const optionalInt = z.number().int().nonnegative().nullable().optional();
 const optionalDate = z.coerce.date().nullable().optional();
 const optionalMoney = z.number().nonnegative().nullable().optional();
-
-const tyreSchema = z
-  .object({
-    position: optionalNullableString(50),
-    size: optionalNullableString(50),
-    serialNumber: optionalNullableString(100),
-    brand: optionalNullableString(100),
-  })
-  .strict();
 
 const vehicleBaseSchema = z.object({
   registrationNumber: z
@@ -49,15 +45,11 @@ const vehicleBaseSchema = z.object({
   acquiredAt: z.coerce.date().nullable().optional(),
   isActive: z.boolean().optional(),
 
-  vehicleCategory: optionalNullableString(100),
-  vehicleType: optionalNullableString(100),
-  batteryType: optionalNullableString(100),
+  batteryType: batteryTypeSchema,
   batteryCapacity: optionalInt,
   nominalRange: optionalInt,
   chargingOptions: optionalNullableString(50),
   chargerProvided: z.boolean().nullable().optional(),
-  noOfTyres: optionalInt,
-  tyres: z.array(tyreSchema).nullable().optional(),
   batteryNumber: optionalNullableString(100),
   batteryModelNumber: optionalNullableString(100),
   batteryBrand: optionalNullableString(100),

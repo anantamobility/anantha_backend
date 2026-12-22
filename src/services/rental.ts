@@ -593,7 +593,7 @@ export async function closeRental(id: string, input: CloseRentalInput, actor: Au
 
       if (rental.riderId) {
         const depositBalance = await getDepositBalanceByRider(tx, rental.riderId);
-        if (depositBalance.balance.gt(0)) {
+        if (depositBalance.refundableBalance.gt(0)) {
           throw new AppError(
             "Refund the security deposit before closing the rental",
             409

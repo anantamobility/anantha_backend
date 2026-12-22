@@ -54,7 +54,7 @@ export async function hubReport(query: HubReportQuery): Promise<ReportResult> {
         createdAt: true,
         _count: {
           select: {
-            vehicles: true,
+            assignedVehicles: true,
             riders: true,
             staff: true,
             rentals: true,
@@ -100,7 +100,7 @@ export async function hubReport(query: HubReportQuery): Promise<ReportResult> {
         contactEmail: row.contactEmail ?? "",
         isActive: row.isActive,
         address: row.address ?? "",
-        vehicleCount: row._count.vehicles,
+        vehicleCount: row._count.assignedVehicles,
         riderCount: row._count.riders,
         staffCount: row._count.staff,
         rentalCount: row._count.rentals,

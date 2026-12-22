@@ -52,7 +52,7 @@ beforeAll(async () => {
   originalRiderDeposit = found!.securityDepositAmount;
   await prisma.rider.update({
     where: { id: rider.id },
-    data: { securityDepositAmount: "2000" },
+    data: { securityDepositAmount: "5000" },
   });
 
   const hub = await prisma.hub.findFirst({
@@ -91,6 +91,7 @@ beforeAll(async () => {
     .set("authorization", `Bearer ${token}`)
     .send({
       name: "Smoke weekly",
+      batteryType: "SINGLE_BATTERY",
       rentalType: "B2C",
       collectionPeriod: "WEEKLY",
       dailyRate: "200",
@@ -218,7 +219,12 @@ describe("rental dues + collections", () => {
       const res = await request(app)
         .post("/vehicles")
         .set("authorization", `Bearer ${token}`)
-        .send({ registrationNumber, make: "Smoke", model: "EV" });
+        .send({
+          registrationNumber,
+          batteryType: "SINGLE_BATTERY",
+          make: "Smoke",
+          model: "EV",
+        });
 
       expect(res.status, res.text).toBe(201);
       expect(res.body.data.vehicle.assignedHubId).toBeNull();
@@ -231,6 +237,7 @@ describe("rental dues + collections", () => {
       .set("authorization", `Bearer ${token}`)
       .send({
         registrationNumber: `SMKC${suffix}`,
+        batteryType: "SINGLE_BATTERY",
         hubId,
       });
     expect(rejected.status, rejected.text).toBe(400);
@@ -278,6 +285,26 @@ describe("rental dues + collections", () => {
       .send({ assignedHubId: hubId, baseLocationId: secondHubId });
 
     expect(res.status, res.text).toBe(400);
+  });
+
+  it("serves dashboard and hub report", async () => {
+    const dashboard = await request(app)
+      .get("/dashboard/vehicles")
+      .set("authorization", `Bearer ${token}`);
+    expect(dashboard.status, dashboard.text).toBe(200);
+    expect(dashboard.body.data).toEqual({
+      total: expect.any(Number),
+      idle: expect.any(Number),
+      deployed: expect.any(Number),
+      inService: expect.any(Number),
+      damaged: expect.any(Number),
+    });
+
+    const report = await request(app)
+      .get("/reports/hubs")
+      .set("authorization", `Bearer ${token}`);
+    expect(report.status, report.text).toBe(200);
+    expect(report.body.data.report.name).toBe("hubs");
   });
 
   it("creates a weekly rental that started 30 days ago", async () => {
@@ -503,15 +530,24 @@ describe("rental dues + collections", () => {
       .post(`/riders/${rider.id}/deposit/receive`)
       .set("authorization", `Bearer ${token}`)
       .set("idempotency-key", `smoke-deposit-receive-${rentalId}`)
-      .send({ amount: "2000", paymentMethod: "CASH" });
+      .send({ amount: "5000", paymentMethod: "CASH" });
 
     expect(received.status, received.text).toBe(201);
+    expect(money(received.body.data.balance)).toBe("5000.00");
+    expect(money(received.body.data.refundableBalance)).toBe("2000.00");
 
-    const lockedRider = await request(app)
+    const overReceived = await request(app)
+      .post(`/riders/${rider.id}/deposit/receive`)
+      .set("authorization", `Bearer ${token}`)
+      .set("idempotency-key", `smoke-deposit-over-receive-${rentalId}`)
+      .send({ amount: "1", paymentMethod: "CASH" });
+    expect(overReceived.status, overReceived.text).toBe(409);
+
+    const fixedDepositEdit = await request(app)
       .patch(`/riders/${rider.id}`)
       .set("authorization", `Bearer ${token}`)
       .send({ securityDepositAmount: "2500" });
-    expect(lockedRider.status, lockedRider.text).toBe(409);
+    expect(fixedDepositEdit.status, fixedDepositEdit.text).toBe(400);
 
     const blockedClose = await request(app)
       .patch(`/rentals/${rentalId}/close`)
@@ -532,27 +568,22 @@ describe("rental dues + collections", () => {
       });
 
     expect(refunded.status, refunded.text).toBe(201);
-    expect(money(refunded.body.data.balance)).toBe("0.00");
+    expect(money(refunded.body.data.balance)).toBe("3000.00");
     expect(money(refunded.body.data.deduction.amount)).toBe("500.00");
     expect(refunded.body.data.transaction.type).toBe("REFUND");
-    expect(refunded.body.data.deposit.status).toBe("REFUNDED");
+    expect(refunded.body.data.deposit.status).toBe("PARTIALLY_REFUNDED");
 
     const ledger = await request(app)
       .get(`/deposits/${refunded.body.data.deposit.id}/ledger`)
       .set("authorization", `Bearer ${token}`);
 
     expect(ledger.status, ledger.text).toBe(200);
+    expect(money(ledger.body.data.refundableBalance)).toBe("0.00");
     const types = (ledger.body.data.transactions as { type: string }[]).map(
       (transaction) => transaction.type
     );
     expect(types.filter((type) => type === "REFUND")).toHaveLength(1);
     expect(types.filter((type) => type === "DEDUCTION")).toHaveLength(1);
-
-    const unlockedRider = await request(app)
-      .patch(`/riders/${rider.id}`)
-      .set("authorization", `Bearer ${token}`)
-      .send({ securityDepositAmount: "2500" });
-    expect(unlockedRider.status, unlockedRider.text).toBe(200);
   });
 
   it("closes at the current moment and bills the partial days", async () => {
@@ -583,6 +614,7 @@ describe("rental dues + collections", () => {
       .send({});
 
     expect(res.status, res.text).toBe(200);
+    expect(money(res.body.data.rental.finalDepositBalance)).toBe("3000.00");
 
     const rental = await prisma.rental.findUnique({
       where: { id: rentalId },

@@ -15,7 +15,7 @@ export const rateCardListSelect = {
   code: true,
   name: true,
   description: true,
-  vehicleCategory: true,
+  batteryType: true,
   rentalType: true,
   collectionPeriod: true,
   dailyRate: true,
@@ -58,7 +58,7 @@ export async function createRateCard(input: CreateRateCardInput, actor: AuditAct
         code: input.code ?? (await generateRateCardCode(tx)),
         name: input.name,
         description: input.description ?? null,
-        vehicleCategory: input.vehicleCategory ?? null,
+        batteryType: input.batteryType,
         rentalType: input.rentalType ?? null,
         collectionPeriod: input.collectionPeriod ?? "WEEKLY",
         dailyRate: input.dailyRate,
@@ -97,13 +97,13 @@ export async function createRateCard(input: CreateRateCardInput, actor: AuditAct
 function listRateCardsWhere(query: ListRateCardsQuery) {
   const {
     search,
-    vehicleCategory,
+    batteryType,
     rentalType,
     isActive,
   } = query;
 
   const where: Prisma.RateCardWhereInput = { deletedAt: null };
-  if (vehicleCategory) where.vehicleCategory = vehicleCategory;
+  if (batteryType) where.batteryType = batteryType;
   if (rentalType) where.rentalType = rentalType;
   if (typeof isActive === "boolean") where.isActive = isActive;
 
@@ -112,7 +112,6 @@ function listRateCardsWhere(query: ListRateCardsQuery) {
       { code: { contains: search, mode: "insensitive" } },
       { name: { contains: search, mode: "insensitive" } },
       { description: { contains: search, mode: "insensitive" } },
-      { vehicleCategory: { contains: search, mode: "insensitive" } },
     ];
   }
 
@@ -178,8 +177,8 @@ export async function updateRateCard(id: string, input: UpdateRateCardInput, act
       if (input.description !== undefined) {
         data.description = input.description;
       }
-      if (input.vehicleCategory !== undefined) {
-        data.vehicleCategory = input.vehicleCategory;
+      if (input.batteryType !== undefined) {
+        data.batteryType = input.batteryType;
       }
       if (input.rentalType !== undefined) data.rentalType = input.rentalType;
       if (input.collectionPeriod !== undefined) {
