@@ -184,6 +184,27 @@ export async function syncRiderDepositAmount(
   });
 }
 
+export async function lockRiderDeposit(
+  tx: Tx,
+  riderId: string,
+  amountRequired: Prisma.Decimal
+) {
+  const deposit = await syncRiderDepositAmount(tx, riderId, amountRequired);
+  if (!deposit) {
+    throw new AppError("Security deposit is not set for this rider", 409);
+  }
+
+  await tx.$queryRaw`SELECT id FROM deposits WHERE id = ${deposit.id} FOR UPDATE`;
+
+  const totals = await depositTotals(tx, deposit.id);
+  const remaining = toDecimal(deposit.amountRequired).sub(totals.balance);
+  return {
+    deposit,
+    balance: totals.balance,
+    remaining: remaining.gt(0) ? remaining : new Prisma.Decimal(0),
+  };
+}
+
 async function assertActiveRental(tx: Tx, riderId: string) {
   const active = await tx.rental.count({
     where: { riderId, status: "ACTIVE" },

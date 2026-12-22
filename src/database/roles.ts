@@ -71,6 +71,11 @@ export function getRolePermissionBuckets(
       if (['dashboard', 'report'].includes(group.resource)) {
         buckets.SUPERVISOR.push(key);
       }
+
+      // Supervisors can raise and track approval requests, not decide them.
+      if (group.resource === 'approval' && action === 'read') {
+        buckets.SUPERVISOR.push(key);
+      }
     }
   }
 

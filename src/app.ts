@@ -27,6 +27,7 @@ import sparesRouter from './routes/spares.js'
 import inventoryRouter from './routes/inventory.js'
 import reportsRouter from './routes/reports.js'
 import dashboardRouter from './routes/dashboard.js'
+import approvalsRouter from './routes/approvals.js'
 
 const app = express()
 app.use(express.json({limit: '1mb'}))
@@ -61,6 +62,7 @@ app.use("/spares", sparesRouter)
 app.use("/inventory", inventoryRouter)
 app.use("/reports", reportsRouter)
 app.use("/dashboard", dashboardRouter)
+app.use("/approvals", approvalsRouter)
 
 app.use(globalErrorHandler)
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { paginationQuerySchema, searchQuerySchema } from "./common.js";
+import { rentalDepositSchema } from "./deposit.js";
 
 export const rentalTypeSchema = z.enum(["B2C", "B2B"]);
 export const b2cModeSchema = z.enum(["AML_RIDER", "INDIVIDUAL_RIDER"]);
@@ -42,7 +43,7 @@ const optionalNullableUuid = (field: string) =>
 const optionalNullableString = (max: number) =>
   z.string().trim().min(1).max(max).nullable().optional();
 
-const createRentalBaseSchema = z
+export const createRentalBaseSchema = z
   .object({
     rentalType: rentalTypeSchema,
     b2cMode: b2cModeSchema.nullable().optional(),
@@ -50,14 +51,14 @@ const createRentalBaseSchema = z
     clientId: optionalNullableUuid("clientId"),
     riderId: optionalNullableUuid("riderId"),
     hubId: z.uuid("hubId must be a valid UUID"),
-    vehicleId: z.uuid("vehicleId must be a valid UUID"),
     rateCardId: z.uuid("rateCardId must be a valid UUID"),
     startDate: z.coerce.date(),
     notes: optionalNullableString(2000),
+    deposit: rentalDepositSchema,
   })
   .strict();
 
-function validateRentalClassification(
+export function validateRentalClassification(
   value: { rentalType: "B2C" | "B2B"; b2cMode?: "AML_RIDER" | "INDIVIDUAL_RIDER" | null; b2bRiderMgmt?: "CLIENT_MANAGED" | "AML_MANAGED" | null; clientId?: string | null; riderId?: string | null; },
   ctx: z.RefinementCtx
 ) {

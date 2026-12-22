@@ -38,9 +38,16 @@ export const deploymentSelect = {
 export async function deploymentOut(input: DeployOutInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM rentals WHERE id = ${input.rentalId} FOR UPDATE`;
       const rental = await tx.rental.findUnique({
         where: { id: input.rentalId },
-        select: { id: true, rentalNumber: true, status: true, riderId: true },
+        select: {
+          id: true,
+          rentalNumber: true,
+          status: true,
+          riderId: true,
+          hubId: true,
+        },
       });
 
       if (!rental) {
@@ -61,6 +68,7 @@ export async function deploymentOut(input: DeployOutInput, actor: AuditActor) {
           id: true,
           registrationNumber: true,
           status: true,
+          isActive: true,
           baseLocationId: true,
           deletedAt: true,
         },
@@ -69,17 +77,40 @@ export async function deploymentOut(input: DeployOutInput, actor: AuditActor) {
       if (!vehicle || vehicle.deletedAt) {
         throw new AppError("Vehicle not found", 404);
       }
+      if (!vehicle.isActive) {
+        throw new AppError("Vehicle is inactive and cannot be deployed", 409);
+      }
       if (vehicle.baseLocationId !== input.outHubId) {
         throw new AppError(
           "outHubId must match the vehicle's current base location",
           409
         );
       }
+      if (input.outHubId !== rental.hubId) {
+        throw new AppError("outHubId must match the rental hub", 409);
+      }
       if (vehicle.status !== "IDLE") {
         throw new AppError(
           `Vehicle is not available for deployment (current status: ${vehicle.status})`,
           409
         );
+      }
+
+      const activeForRental = await tx.vehicleDeployment.count({
+        where: { rentalId: rental.id, status: "ACTIVE" },
+      });
+      if (activeForRental > 0) {
+        throw new AppError(
+          "Rental already has an active vehicle assignment",
+          409
+        );
+      }
+
+      const activeForVehicle = await tx.vehicleDeployment.count({
+        where: { vehicleId: vehicle.id, status: "ACTIVE" },
+      });
+      if (activeForVehicle > 0) {
+        throw new AppError("Vehicle already has an active assignment", 409);
       }
 
       const deployment = await tx.vehicleDeployment.create({
@@ -115,6 +146,18 @@ export async function deploymentOut(input: DeployOutInput, actor: AuditActor) {
           startOdometer: deployment.startOdometer,
         },
         summary: `${actor.userName} deployed vehicle ${vehicle.registrationNumber} out for rental ${rental.rentalNumber}.`,
+        db: tx,
+        throwOnError: true,
+      });
+
+      await logAudit({
+        ...actor,
+        action: "UPDATE",
+        resource: "Vehicle",
+        resourceId: vehicle.id,
+        oldData: { status: vehicle.status },
+        newData: { status: "DEPLOYED", rentalId: rental.id },
+        summary: `${actor.userName} deployed vehicle ${vehicle.registrationNumber} for rental ${rental.rentalNumber}.`,
         db: tx,
         throwOnError: true,
       });

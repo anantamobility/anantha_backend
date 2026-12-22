@@ -9,9 +9,9 @@ const RATE_CARD = "9b2f0c8a-1d34-4e56-8f90-123456789abf";
 
 const base = {
   hubId: HUB,
-  vehicleId: VEHICLE,
   rateCardId: RATE_CARD,
   startDate: "2026-12-01",
+  deposit: { amount: "5000", paymentMethod: "CASH" },
 };
 
 const b2c = {
@@ -70,5 +70,46 @@ describe("createRentalSchema clientId", () => {
     expect(
       createRentalSchema.safeParse({ ...b2b, clientId: CLIENT }).success
     ).toBe(true);
+  });
+});
+
+describe("createRentalSchema deposit", () => {
+  it("requires a deposit block", () => {
+    const { deposit: _deposit, ...withoutDeposit } = b2c;
+    const result = createRentalSchema.safeParse(withoutDeposit);
+    expect(result.success).toBe(false);
+    expect(issuePaths(result)).toContain("deposit");
+  });
+
+  it("accepts zero deposit without a payment method", () => {
+    const result = createRentalSchema.safeParse({
+      ...b2c,
+      deposit: { amount: "0" },
+    });
+    expect(result.success).toBe(true);
+    expect(result.data?.deposit.amount).toBe("0");
+  });
+
+  it("rejects a positive deposit without a payment method", () => {
+    const result = createRentalSchema.safeParse({
+      ...b2c,
+      deposit: { amount: "3000" },
+    });
+    expect(result.success).toBe(false);
+    expect(issuePaths(result)).toContain("deposit.paymentMethod");
+  });
+
+  it("rejects unknown deposit fields", () => {
+    const result = createRentalSchema.safeParse({
+      ...b2c,
+      deposit: { amount: "3000", paymentMethod: "CASH", extra: true },
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects vehicleId on rental create", () => {
+    expect(
+      createRentalSchema.safeParse({ ...b2c, vehicleId: VEHICLE }).success
+    ).toBe(false);
   });
 });

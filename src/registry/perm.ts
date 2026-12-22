@@ -109,6 +109,10 @@ export const PERMISSION_REGISTRY = [
     ]
   },
   {
+    resource: 'approval',
+    actions: ['read', 'decide'],
+  },
+  {
     resource: 'dashboard',
     actions: ['read'],
   },
@@ -141,6 +145,7 @@ export const ACTION_DEFINITIONS = {
   adjust: "Record an approved financial adjustment.",
   generate: "Generate a derived financial record such as a pay statement.",
   approve: "Approve a pending financial record.",
+  decide: "Approve or reject a pending approval request.",
   pay: "Disburse a payable financial record.",
   reconcile: "Reconcile or reverse a financial record after verification.",
   start: "Start work on a service order and begin vehicle downtime.",

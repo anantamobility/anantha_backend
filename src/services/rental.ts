@@ -5,7 +5,8 @@ import { AppError } from "../utils/errors.js";
 import { logAudit, type AuditActor } from "../utils/log.js";
 import {
   getDepositBalanceByRider,
-  syncRiderDepositAmount,
+  lockRiderDeposit,
+  recordDepositLedgerEntry,
 } from "./depositLedger.js";
 import {
   generateRentalDues,
@@ -19,8 +20,6 @@ import type {
 } from "../validation/rental.js";
 
 type Tx = Prisma.TransactionClient;
-
-const CLOSED_RENTAL_STATUSES = ["COMPLETED", "TERMINATED", "CANCELLED"];
 
 const rentalClientSelect = {
   id: true,
@@ -106,29 +105,8 @@ export const rentalDetailSelect = {
   },
 } as const satisfies Prisma.RentalSelect;
 
-const assignmentSelect = {
-  id: true,
-  vehicleId: true,
-  riderId: true,
-  rentalId: true,
-  outHubId: true,
-  inHubId: true,
-  assignedById: true,
-  startDate: true,
-  endDate: true,
-  status: true,
-  reason: true,
-  createdAt: true,
-  updatedAt: true,
-  vehicle: { select: rentalVehicleSelect },
-} as const;
-
 function generateRentalNumber() {
   return `RN-${uuidv7().replace(/-/g, "").slice(0, 20).toUpperCase()}`;
-}
-
-function isClosedStatus(status: string) {
-  return CLOSED_RENTAL_STATUSES.includes(status);
 }
 
 async function assertClient(tx: Tx, clientId: string) {
@@ -230,275 +208,160 @@ async function assertHub(tx: Tx, hubId: string) {
   return hub;
 }
 
-async function assignVehicleWithinTransaction(
+export async function createRentalInTx(
   tx: Tx,
-  input: { rental: { id: string; rentalNumber: string; rentalType: string; riderId: string | null; hubId: string | null; status: string; }; vehicleId: string; startDate?: Date; reason?: string; },
-  actor: AuditActor
+  input: CreateRentalInput,
+  actor: AuditActor,
+  options: { allowDepositShortfall?: boolean } = {}
 ) {
-  if (isClosedStatus(input.rental.status)) {
+  if (input.clientId) await assertClient(tx, input.clientId);
+
+  const rider = input.riderId
+    ? await assertRider(tx, {
+        riderId: input.riderId,
+        clientId: input.clientId,
+        rentalType: input.rentalType,
+        b2cMode: input.b2cMode,
+        b2bRiderMgmt: input.b2bRiderMgmt,
+      })
+    : null;
+
+  if (!rider) {
+    throw new AppError("riderId is required", 400);
+  }
+  if (toDecimal(rider.securityDepositAmount).lte(0)) {
     throw new AppError(
-      `Vehicle cannot be assigned to a ${input.rental.status} rental`,
+      "Rider has no security deposit set; set it before creating a rental",
       409
     );
   }
 
-  // One rental has one active vehicle.
-  const activeForRental = await tx.vehicleDeployment.count({
-    where: { rentalId: input.rental.id, status: "ACTIVE" },
-  });
-  if (activeForRental > 0) {
-    throw new AppError(
-      "Rental already has an active vehicle assignment",
-      409
-    );
-  }
+  if (input.hubId) await assertHub(tx, input.hubId);
 
-  const vehicle = await tx.vehicle.findUnique({
-    where: { id: input.vehicleId },
+  await tx.$queryRaw`SELECT id FROM rate_cards WHERE id = ${input.rateCardId} FOR UPDATE`;
+
+  const rateCard = await tx.rateCard.findUnique({
+    where: { id: input.rateCardId },
     select: {
       id: true,
-      registrationNumber: true,
-      status: true,
+      code: true,
       isActive: true,
-      baseLocationId: true,
       deletedAt: true,
+      rentalType: true,
+      collectionPeriod: true,
+      dailyRate: true,
+      weeklyRate: true,
+      monthlyRate: true,
     },
   });
 
-  if (!vehicle || vehicle.deletedAt) {
-    throw new AppError("Vehicle not found", 404);
+  if (!rateCard || rateCard.deletedAt) {
+    throw new AppError("Ratecard not found", 404);
   }
-  if (!vehicle.isActive) {
+  if (!rateCard.isActive) {
+    throw new AppError("Ratecard is inactive and cannot be used", 409);
+  }
+  if (rateCard.rentalType && rateCard.rentalType !== input.rentalType) {
     throw new AppError(
-      "Vehicle is inactive and cannot be assigned",
-      409
-    );
-  }
-  if (vehicle.status !== "IDLE") {
-    throw new AppError(
-      `Vehicle is not available for assignment (current status: ${vehicle.status})`,
-      409
-    );
-  }
-  if (!input.rental.hubId || vehicle.baseLocationId !== input.rental.hubId) {
-    throw new AppError("Vehicle base location must match the rental hub", 409);
-  }
-
-  const activeForVehicle = await tx.vehicleDeployment.count({
-    where: { vehicleId: vehicle.id, status: "ACTIVE" },
-  });
-  if (activeForVehicle > 0) {
-    throw new AppError(
-      "Vehicle already has an active assignment",
+      "Ratecard rental type does not match the rental type",
       409
     );
   }
 
-  const startDate = input.startDate ?? new Date();
-  const assignment = await tx.vehicleDeployment.create({
-    data: {
-      vehicleId: vehicle.id,
-      riderId: input.rental.riderId,
-      rentalId: input.rental.id,
-      outHubId: input.rental.hubId,
-      assignedById: actor.userId,
-      startDate,
-      status: "ACTIVE",
-      reason: input.reason ?? null,
-    },
-    select: assignmentSelect,
-  });
-
-  const updatedVehicle = await tx.vehicle.updateMany({
-    where: {
-      id: vehicle.id,
-      status: "IDLE",
-      deletedAt: null,
-    },
-    data: {
-      status: "DEPLOYED",
-      statusChangedAt: new Date(),
-    },
-  });
-
-  if (updatedVehicle.count === 0) {
+  const depositAmount = new Prisma.Decimal(input.deposit.amount);
+  const depositState = await lockRiderDeposit(
+    tx,
+    rider.id,
+    toDecimal(rider.securityDepositAmount)
+  );
+  if (depositAmount.gt(depositState.remaining)) {
     throw new AppError(
-      "Vehicle status was modified concurrently; please retry",
+      "Security deposit receipt exceeds the required deposit amount",
       409
     );
+  }
+  if (
+    depositAmount.lt(depositState.remaining) &&
+    !options.allowDepositShortfall
+  ) {
+    throw new AppError("Security deposit shortfall requires approval", 409);
+  }
+  if (depositAmount.gt(0) && !input.deposit.paymentMethod) {
+    throw new AppError("Payment method is required for a deposit receipt", 400);
+  }
+
+  const data: Prisma.RentalUncheckedCreateInput = {
+    rentalNumber: generateRentalNumber(),
+    rentalType: input.rentalType,
+    b2cMode: input.b2cMode ?? null,
+    b2bRiderMgmt: input.b2bRiderMgmt ?? null,
+    clientId: input.clientId ?? null,
+    riderId: input.riderId ?? null,
+    hubId: input.hubId,
+    rateCardId: rateCard.id,
+    startDate: input.startDate,
+    status: "ACTIVE",
+    activatedAt: new Date(),
+    collectionPeriod: rateCard.collectionPeriod,
+    dailyRate: rateCard.dailyRate,
+    weeklyRate: rateCard.weeklyRate,
+    monthlyRate: rateCard.monthlyRate,
+    securityDepositRequired: rider.securityDepositAmount,
+    createdById: actor.userId,
+    notes: input.notes ?? null,
+  };
+
+  const rental = await tx.rental.create({
+    data,
+    select: rentalDetailSelect,
+  });
+
+  if (depositAmount.gt(0)) {
+    await recordDepositLedgerEntry(tx, {
+      riderId: rider.id,
+      type: "RECEIPT",
+      direction: "CREDIT",
+      amount: depositAmount,
+      payerType: input.deposit.payerType ?? "RIDER",
+      paymentMethod: input.deposit.paymentMethod,
+      reference: input.deposit.reference ?? null,
+      occurredAt: input.deposit.receivedAt,
+      actor,
+    });
   }
 
   await logAudit({
     ...actor,
-    action: "ASSIGN",
+    action: "CREATE",
     resource: "Rental",
-    resourceId: input.rental.id,
+    resourceId: rental.id,
     newData: {
-      rentalNumber: input.rental.rentalNumber,
-      vehicleId: vehicle.id,
-      registrationNumber: vehicle.registrationNumber,
-      assignmentId: assignment.id,
-      // Plain JSON only — Date in audit Json caused create 500s on Vercel.
-      startDate: startDate.toISOString(),
+      rentalNumber: rental.rentalNumber,
+      rentalType: rental.rentalType,
+      clientId: rental.clientId,
+      riderId: rental.riderId,
+      hubId: rental.hubId,
+      // Plain JSON only — Decimal/Date in audit Json caused create 500s on Vercel.
+      startDate: rental.startDate.toISOString(),
+      collectionPeriod: rental.collectionPeriod,
+      securityDepositRequired:
+        rental.securityDepositRequired?.toString() ?? null,
+      securityDepositReceived: depositAmount.toString(),
     },
-    summary: `${actor.userName} assigned vehicle ${vehicle.registrationNumber} to rental ${input.rental.rentalNumber}.`,
+    summary: `${actor.userName} created rental ${rental.rentalNumber}.`,
     db: tx,
     throwOnError: true,
   });
 
-  await logAudit({
-    ...actor,
-    action: "UPDATE",
-    resource: "Vehicle",
-    resourceId: vehicle.id,
-    oldData: { status: vehicle.status },
-    newData: { status: "DEPLOYED", rentalId: input.rental.id },
-    summary: `${actor.userName} deployed vehicle ${vehicle.registrationNumber} for rental ${input.rental.rentalNumber}.`,
-    db: tx,
-    throwOnError: true,
+  return tx.rental.findUniqueOrThrow({
+    where: { id: rental.id },
+    select: rentalDetailSelect,
   });
-
-  return assignment;
 }
 
 export async function createRental(input: CreateRentalInput, actor: AuditActor) {
   try {
-    return await prisma.$transaction(async (tx) => {
-      if (input.clientId) await assertClient(tx, input.clientId);
-
-      const rider = input.riderId
-        ? await assertRider(tx, {
-            riderId: input.riderId,
-            clientId: input.clientId,
-            rentalType: input.rentalType,
-            b2cMode: input.b2cMode,
-            b2bRiderMgmt: input.b2bRiderMgmt,
-          })
-        : null;
-
-      if (!rider) {
-        throw new AppError("riderId is required", 400);
-      }
-      if (toDecimal(rider.securityDepositAmount).lte(0)) {
-        throw new AppError(
-          "Rider has no security deposit set; set it before creating a rental",
-          409
-        );
-      }
-
-      if (input.hubId) await assertHub(tx, input.hubId);
-
-      await tx.$queryRaw`SELECT id FROM rate_cards WHERE id = ${input.rateCardId} FOR UPDATE`;
-
-      const rateCard = await tx.rateCard.findUnique({
-        where: { id: input.rateCardId },
-        select: {
-          id: true,
-          code: true,
-          isActive: true,
-          deletedAt: true,
-          rentalType: true,
-          collectionPeriod: true,
-          dailyRate: true,
-          weeklyRate: true,
-          monthlyRate: true,
-        },
-      });
-
-      if (!rateCard || rateCard.deletedAt) {
-        throw new AppError("Ratecard not found", 404);
-      }
-      if (!rateCard.isActive) {
-        throw new AppError("Ratecard is inactive and cannot be used", 409);
-      }
-      if (rateCard.rentalType && rateCard.rentalType !== input.rentalType) {
-        throw new AppError(
-          "Ratecard rental type does not match the rental type",
-          409
-        );
-      }
-
-      const data: Prisma.RentalUncheckedCreateInput = {
-        rentalNumber: generateRentalNumber(),
-        rentalType: input.rentalType,
-        b2cMode: input.b2cMode ?? null,
-        b2bRiderMgmt: input.b2bRiderMgmt ?? null,
-        clientId: input.clientId ?? null,
-        riderId: input.riderId ?? null,
-        hubId: input.hubId,
-        rateCardId: rateCard.id,
-        startDate: input.startDate,
-        status: "ACTIVE",
-        activatedAt: new Date(),
-        collectionPeriod: rateCard.collectionPeriod,
-        dailyRate: rateCard.dailyRate,
-        weeklyRate: rateCard.weeklyRate,
-        monthlyRate: rateCard.monthlyRate,
-        securityDepositRequired: rider.securityDepositAmount,
-        createdById: actor.userId,
-        notes: input.notes ?? null,
-      };
-
-      const rental = await tx.rental.create({
-        data,
-        select: rentalDetailSelect,
-      });
-
-      if (toDecimal(rental.securityDepositRequired).gt(0)) {
-        await syncRiderDepositAmount(
-          tx,
-          rider.id,
-          toDecimal(rental.securityDepositRequired)
-        );
-      }
-
-      await assignVehicleWithinTransaction(
-        tx,
-        {
-          rental: {
-            id: rental.id,
-            rentalNumber: rental.rentalNumber,
-            rentalType: rental.rentalType,
-            riderId: rental.riderId,
-            hubId: rental.hubId,
-            status: rental.status,
-          },
-          vehicleId: input.vehicleId,
-          startDate: input.startDate,
-          reason: "Assigned during rental creation",
-        },
-        actor
-      );
-
-      await logAudit({
-        ...actor,
-        action: "CREATE",
-        resource: "Rental",
-        resourceId: rental.id,
-        newData: {
-          rentalNumber: rental.rentalNumber,
-          rentalType: rental.rentalType,
-          clientId: rental.clientId,
-          riderId: rental.riderId,
-          hubId: rental.hubId,
-          // Plain JSON only — Decimal/Date in audit Json caused create 500s on Vercel.
-          startDate: rental.startDate.toISOString(),
-          collectionPeriod: rental.collectionPeriod,
-          securityDepositRequired:
-            rental.securityDepositRequired?.toString() ?? null,
-        },
-        summary: `${actor.userName} created rental ${rental.rentalNumber}.`,
-        db: tx,
-        throwOnError: true,
-      });
-
-      const refreshed = await tx.rental.findUniqueOrThrow({
-        where: { id: rental.id },
-        select: rentalDetailSelect,
-      });
-
-      return refreshed;
-    });
+    return await prisma.$transaction((tx) => createRentalInTx(tx, input, actor));
   } catch (err) {
     throw AppError.fromPrisma(err, "Rental could not be created") ?? err;
   }

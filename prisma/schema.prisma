@@ -166,6 +166,17 @@ enum PaymentMethod {
   OTHER
 }
 
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum ApprovalType {
+  RENTAL_DEPOSIT_SHORTFALL
+}
+
 enum PayStatementStatus {
   DRAFT
   PENDING_APPROVAL
@@ -342,6 +353,9 @@ model User {
   depositsAuthorized DepositLedger[]     @relation("DepositAuthorizedBy")
   ledgerCreated      LedgerEntry[]       @relation("LedgerCreatedBy")
   statementsApproved RiderPayStatement[] @relation("PayStatementApprovedBy")
+
+  approvalRequestsRequested ApprovalRequest[] @relation("ApprovalRequestedBy")
+  approvalRequestsDecided   ApprovalRequest[] @relation("ApprovalDecidedBy")
 
   assignmentsCreated             VehicleDeployment[]     @relation("AssignmentCreatedBy")
   // serviceStatusChanges           ServiceStatusHistory[]          @relation("ServiceStatusChangedBy")
@@ -707,6 +721,7 @@ model Rental {
   payStatements                       RiderPayStatement[]
   replacementAssignmentsForOriginal   ReplacementAssignment[] @relation("ReplacementOriginalRental")
   replacementAssignmentsAsReplacement ReplacementAssignment[] @relation("ReplacementRental")
+  approvalRequest                     ApprovalRequest?
 
   @@index([clientId, status])
   @@index([rateCardId])
@@ -796,6 +811,30 @@ model DepositLedger {
   @@index([depositId, createdAt])
   @@index([collectionId])
   @@map("deposit_ledger_entries")
+}
+
+//p
+model ApprovalRequest {
+  id            String         @id @default(uuid(7))
+  type          ApprovalType
+  status        ApprovalStatus @default(PENDING)
+  payload       Json           @db.JsonB
+  requestedById String
+  requestedBy   User           @relation("ApprovalRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  requestedAt   DateTime       @default(now()) @db.Timestamptz(3)
+  decidedById   String?
+  decidedBy     User?          @relation("ApprovalDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+  decidedAt     DateTime?      @db.Timestamptz(3)
+  decisionNote  String?
+  rentalId      String?        @unique
+  rental        Rental?        @relation(fields: [rentalId], references: [id], onDelete: Restrict)
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @db.Timestamptz(3)
+
+  @@index([status, type])
+  @@index([requestedById])
+  @@index([decidedById])
+  @@map("approval_requests")
 }
 
 //p

@@ -34,6 +34,25 @@ export const receiveDepositSchema = z
   })
   .strict();
 
+export const rentalDepositSchema = z
+  .object({
+    amount: moneySchema(2, "deposit amount", false),
+    paymentMethod: paymentMethodSchema.optional(),
+    payerType: z.enum(["RIDER", "CLIENT"]).optional(),
+    reference: z.string().trim().min(1).max(200).nullable().optional(),
+    receivedAt: z.coerce.date().optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (Number(value.amount) > 0 && !value.paymentMethod) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["paymentMethod"],
+        message: "paymentMethod is required when amount is greater than 0",
+      });
+    }
+  });
+
 const depositDeductionSchema = z
   .object({
     amount: moneySchema(2, "deduction amount"),
@@ -53,5 +72,6 @@ export const refundDepositSchema = z
 export const depositLedgerQuerySchema = paginationQuerySchema;
 
 export type ReceiveDepositInput = z.infer<typeof receiveDepositSchema>;
+export type RentalDepositInput = z.infer<typeof rentalDepositSchema>;
 export type RefundDepositInput = z.infer<typeof refundDepositSchema>;
 export type DepositLedgerQuery = z.infer<typeof depositLedgerQuerySchema>;

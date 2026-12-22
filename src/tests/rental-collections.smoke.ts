@@ -28,6 +28,10 @@ let rentalId = "";
 let rateCardId = "";
 let dueId = "";
 let weekTwoStart = "";
+let supervisorToken = "";
+let tempSupervisorId = "";
+const approvalIds: string[] = [];
+const approvalRentalIds: string[] = [];
 
 const dateOnly = (offsetDays: number) =>
   new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
@@ -99,13 +103,50 @@ beforeAll(async () => {
     });
   expect(rateCard.status, rateCard.text).toBe(201);
   rateCardId = rateCard.body.data.rateCard.id;
+
+  const adminUser = await prisma.user.findUnique({
+    where: { phoneNumber: PHONE },
+    select: { passwordHash: true },
+  });
+  const supervisorRole = await prisma.role.findUnique({
+    where: { name: "SUPERVISOR" },
+    select: { id: true },
+  });
+  expect(adminUser, "seeded admin user missing").toBeTruthy();
+  expect(supervisorRole, "SUPERVISOR role missing; run npm run seed").toBeTruthy();
+  const supervisorPhone = `8${Date.now().toString().slice(-9)}`;
+  const supervisor = await prisma.user.create({
+    data: {
+      phoneNumber: supervisorPhone,
+      passwordHash: adminUser!.passwordHash,
+      status: "ACTIVE",
+      roleId: supervisorRole!.id,
+    },
+    select: { id: true },
+  });
+  tempSupervisorId = supervisor.id;
+  const supervisorLogin = await request(app)
+    .post("/auth/login")
+    .send({ phone: supervisorPhone, password: PASSWORD });
+  expect(supervisorLogin.status, supervisorLogin.text).toBe(200);
+  supervisorToken = supervisorLogin.body.accessToken;
 });
 
 afterAll(async () => {
-  if (rentalId) {
+  const allRentalIds = [rentalId, ...approvalRentalIds].filter(Boolean);
+  if (allRentalIds.length > 0 || approvalIds.length > 0 || tempSupervisorId) {
     await prisma.$transaction(async (tx) => {
+      if (approvalIds.length > 0) {
+        await tx.auditLog.deleteMany({
+          where: { resource: "ApprovalRequest", resourceId: { in: approvalIds } },
+        });
+        await tx.approvalRequest.deleteMany({
+          where: { id: { in: approvalIds } },
+        });
+      }
+
       const dues = await tx.rentalDue.findMany({
-        where: { rentalId },
+        where: { rentalId: { in: allRentalIds } },
         select: { id: true },
       });
       const dueIds = dues.map((due) => due.id);
@@ -119,8 +160,12 @@ afterAll(async () => {
       await tx.auditLog.deleteMany({
         where: { resource: "Collection", resourceId: { in: collectionIds } },
       });
-      await tx.ledgerEntry.deleteMany({ where: { rentalId } });
-      await tx.rentalDue.deleteMany({ where: { rentalId } });
+      await tx.ledgerEntry.deleteMany({
+        where: { rentalId: { in: allRentalIds } },
+      });
+      await tx.rentalDue.deleteMany({
+        where: { rentalId: { in: allRentalIds } },
+      });
 
       const deposits = await tx.deposit.findMany({
         where: { riderId: rider.id },
@@ -152,10 +197,12 @@ afterAll(async () => {
       await tx.deposit.deleteMany({ where: { id: { in: depositIds } } });
 
       const deployments = await tx.vehicleDeployment.findMany({
-        where: { rentalId },
+        where: { rentalId: { in: allRentalIds } },
         select: { id: true, vehicleId: true },
       });
-      await tx.vehicleDeployment.deleteMany({ where: { rentalId } });
+      await tx.vehicleDeployment.deleteMany({
+        where: { rentalId: { in: allRentalIds } },
+      });
       await tx.auditLog.deleteMany({
         where: {
           resource: "VehicleDeployment",
@@ -172,12 +219,21 @@ afterAll(async () => {
       }
 
       await tx.auditLog.deleteMany({
-        where: { resource: "RentalDue", resourceId: rentalId },
+        where: { resource: "RentalDue", resourceId: { in: allRentalIds } },
       });
       await tx.auditLog.deleteMany({
-        where: { resource: "Rental", resourceId: rentalId },
+        where: { resource: "Rental", resourceId: { in: allRentalIds } },
       });
-      await tx.rental.delete({ where: { id: rentalId } });
+      await tx.rental.deleteMany({
+        where: { id: { in: allRentalIds } },
+      });
+
+      if (tempSupervisorId) {
+        await tx.auditLog.deleteMany({
+          where: { userId: tempSupervisorId },
+        });
+        await tx.user.delete({ where: { id: tempSupervisorId } });
+      }
     });
   }
   if (rateCardId) {
@@ -316,9 +372,9 @@ describe("rental dues + collections", () => {
         b2cMode: rider.b2cMode,
         riderId: rider.id,
         hubId,
-        vehicleId,
         startDate: dateOnly(-30),
         rateCardId,
+        deposit: { amount: "5000", paymentMethod: "CASH" },
       });
 
     expect(res.status, res.text).toBe(201);
@@ -326,6 +382,10 @@ describe("rental dues + collections", () => {
     expect(rentalId).toBeTruthy();
     expect(res.body.data.rental.rateCardId).toBe(rateCardId);
     expect(res.body.data.rental.collectionPeriod).toBe("WEEKLY");
+    const deployments = await prisma.vehicleDeployment.count({
+      where: { rentalId: res.body.data.rental.id },
+    });
+    expect(deployments).toBe(0);
   });
 
   it("locks a ratecard that is used by a rental", async () => {
@@ -351,6 +411,24 @@ describe("rental dues + collections", () => {
 
     expect(res.status, res.text).toBe(409);
     expect(res.body.message).toContain("base location");
+  });
+
+  it("deploys the vehicle out manually for the rental", async () => {
+    const res = await request(app)
+      .post("/deployments/deploy-out")
+      .set("authorization", `Bearer ${token}`)
+      .send({ rentalId, vehicleId, outHubId: hubId });
+
+    expect(res.status, res.text).toBe(201);
+    expect(res.body.data.deployment.vehicleId).toBe(vehicleId);
+    expect(res.body.data.deployment.outHubId).toBe(hubId);
+    expect(res.body.data.deployment.status).toBe("ACTIVE");
+
+    const vehicle = await prisma.vehicle.findUnique({
+      where: { id: vehicleId },
+      select: { status: true },
+    });
+    expect(vehicle).toEqual({ status: "DEPLOYED" });
   });
 
   it("does not deploy out a vehicle that is already deployed", async () => {
@@ -527,12 +605,10 @@ describe("rental dues + collections", () => {
 
   it("records a deposit refund with a retained deduction", async () => {
     const received = await request(app)
-      .post(`/riders/${rider.id}/deposit/receive`)
-      .set("authorization", `Bearer ${token}`)
-      .set("idempotency-key", `smoke-deposit-receive-${rentalId}`)
-      .send({ amount: "5000", paymentMethod: "CASH" });
+      .get(`/riders/${rider.id}/deposit`)
+      .set("authorization", `Bearer ${token}`);
 
-    expect(received.status, received.text).toBe(201);
+    expect(received.status, received.text).toBe(200);
     expect(money(received.body.data.balance)).toBe("5000.00");
     expect(money(received.body.data.refundableBalance)).toBe("2000.00");
 
@@ -655,4 +731,193 @@ describe("rental dues + collections", () => {
     expect(collections).toBe(2);
   });
 
+  it("rejects a deposit shortfall on direct rental create", async () => {
+    const res = await request(app)
+      .post("/rentals")
+      .set("authorization", `Bearer ${token}`)
+      .send({
+        rentalType: "B2C",
+        b2cMode: rider.b2cMode,
+        riderId: rider.id,
+        hubId,
+        startDate: dateOnly(0),
+        rateCardId,
+        deposit: { amount: "1000", paymentMethod: "CASH" },
+      });
+
+    expect(res.status, res.text).toBe(409);
+    expect(res.body.message).toContain("shortfall requires approval");
+  });
+
+  it("rejects a shortfall approval request when the remaining deposit is covered", async () => {
+    const res = await request(app)
+      .post("/approvals/rental-deposit-shortfall")
+      .set("authorization", `Bearer ${supervisorToken}`)
+      .send({
+        rentalType: "B2C",
+        b2cMode: rider.b2cMode,
+        riderId: rider.id,
+        hubId,
+        startDate: dateOnly(0),
+        rateCardId,
+        deposit: { amount: "2000", paymentMethod: "CASH" },
+      });
+
+    expect(res.status, res.text).toBe(400);
+    expect(res.body.message).toContain("create the rental directly");
+  });
+
+  it("creates a pending shortfall approval without creating a rental", async () => {
+    const before = await prisma.rental.count();
+    const res = await request(app)
+      .post("/approvals/rental-deposit-shortfall")
+      .set("authorization", `Bearer ${supervisorToken}`)
+      .send({
+        rentalType: "B2C",
+        b2cMode: rider.b2cMode,
+        riderId: rider.id,
+        hubId,
+        startDate: dateOnly(0),
+        rateCardId,
+        deposit: { amount: "1000", paymentMethod: "CASH" },
+        reason: "Rider paid partial deposit",
+      });
+
+    expect(res.status, res.text).toBe(201);
+    const approval = res.body.data.approval;
+    approvalIds.push(approval.id);
+    expect(approval.status).toBe("PENDING");
+    expect(approval.type).toBe("RENTAL_DEPOSIT_SHORTFALL");
+    expect(approval.rentalId).toBeNull();
+    expect(approval.payload.deposit.amount).toBe("1000");
+    expect(await prisma.rental.count()).toBe(before);
+
+    const listed = await request(app)
+      .get("/approvals?status=PENDING")
+      .set("authorization", `Bearer ${supervisorToken}`);
+    expect(listed.status, listed.text).toBe(200);
+    expect(
+      (listed.body.data.approvals as { id: string }[]).map((row) => row.id)
+    ).toContain(approval.id);
+
+    const forbidden = await request(app)
+      .post(`/approvals/${approval.id}/approve`)
+      .set("authorization", `Bearer ${supervisorToken}`)
+      .send({});
+    expect(forbidden.status, forbidden.text).toBe(403);
+  });
+
+  it("approves a shortfall request and creates rental with partial deposit", async () => {
+    const approvalId = approvalIds[0];
+    const res = await request(app)
+      .post(`/approvals/${approvalId}/approve`)
+      .set("authorization", `Bearer ${token}`)
+      .send({ note: "Approved partial deposit" });
+
+    expect(res.status, res.text).toBe(200);
+    expect(res.body.data.approval.status).toBe("APPROVED");
+    expect(res.body.data.approval.decidedById).toBeTruthy();
+    const rental = res.body.data.rental;
+    approvalRentalIds.push(rental.id);
+    expect(res.body.data.approval.rentalId).toBe(rental.id);
+    expect(rental.status).toBe("ACTIVE");
+    expect(Number(rental.securityDepositRequired)).toBe(5000);
+    expect(money(res.body.data.deposit.balance)).toBe("4000.00");
+    expect(money(res.body.data.deposit.refundableBalance)).toBe("1000.00");
+
+    const beforeDeploy = await prisma.vehicleDeployment.count({
+      where: { rentalId: rental.id },
+    });
+    expect(beforeDeploy).toBe(0);
+
+    const deployed = await request(app)
+      .post("/deployments/deploy-out")
+      .set("authorization", `Bearer ${token}`)
+      .send({
+        rentalId: rental.id,
+        vehicleId: tempVehicleIds[1],
+        outHubId: hubId,
+      });
+    expect(deployed.status, deployed.text).toBe(201);
+    const deployment = await prisma.vehicleDeployment.findFirst({
+      where: { rentalId: rental.id, status: "ACTIVE" },
+      select: { vehicleId: true },
+    });
+    expect(deployment).toEqual({ vehicleId: tempVehicleIds[1] });
+
+    const again = await request(app)
+      .post(`/approvals/${approvalId}/approve`)
+      .set("authorization", `Bearer ${token}`)
+      .send({});
+    expect(again.status, again.text).toBe(409);
+
+    const lateReject = await request(app)
+      .post(`/approvals/${approvalId}/reject`)
+      .set("authorization", `Bearer ${token}`)
+      .send({});
+    expect(lateReject.status, lateReject.text).toBe(409);
+  });
+
+  it("rejects a pending shortfall request without creating a rental", async () => {
+    const created = await request(app)
+      .post("/approvals/rental-deposit-shortfall")
+      .set("authorization", `Bearer ${supervisorToken}`)
+      .send({
+        rentalType: "B2C",
+        b2cMode: rider.b2cMode,
+        riderId: rider.id,
+        hubId,
+        startDate: dateOnly(0),
+        rateCardId,
+        deposit: { amount: "500", paymentMethod: "UPI" },
+      });
+    expect(created.status, created.text).toBe(201);
+    const approvalId = created.body.data.approval.id;
+    approvalIds.push(approvalId);
+
+    const rentalsBefore = await prisma.rental.count();
+    const rejected = await request(app)
+      .post(`/approvals/${approvalId}/reject`)
+      .set("authorization", `Bearer ${token}`)
+      .send({ note: "Cash not received" });
+    expect(rejected.status, rejected.text).toBe(200);
+    expect(rejected.body.data.approval.status).toBe("REJECTED");
+    expect(await prisma.rental.count()).toBe(rentalsBefore);
+
+    const deposit = await request(app)
+      .get(`/riders/${rider.id}/deposit`)
+      .set("authorization", `Bearer ${token}`);
+    expect(deposit.status, deposit.text).toBe(200);
+    expect(money(deposit.body.data.balance)).toBe("4000.00");
+  });
+
+  it("blocks the requester from deciding their own approval request", async () => {
+    const created = await request(app)
+      .post("/approvals/rental-deposit-shortfall")
+      .set("authorization", `Bearer ${token}`)
+      .send({
+        rentalType: "B2C",
+        b2cMode: rider.b2cMode,
+        riderId: rider.id,
+        hubId,
+        startDate: dateOnly(0),
+        rateCardId,
+        deposit: { amount: "500", paymentMethod: "CASH" },
+      });
+    expect(created.status, created.text).toBe(201);
+    const approvalId = created.body.data.approval.id;
+    approvalIds.push(approvalId);
+
+    const approve = await request(app)
+      .post(`/approvals/${approvalId}/approve`)
+      .set("authorization", `Bearer ${token}`)
+      .send({});
+    expect(approve.status, approve.text).toBe(403);
+
+    const reject = await request(app)
+      .post(`/approvals/${approvalId}/reject`)
+      .set("authorization", `Bearer ${token}`)
+      .send({});
+    expect(reject.status, reject.text).toBe(403);
+  });
 });
