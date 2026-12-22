@@ -72,6 +72,7 @@ const riderBaseShape = {
   dateOfLastWorkingDay: z.coerce.date().nullable().optional(),
   bankName: optionalNullableString(100),
   branch: optionalNullableString(100),
+  bankIfsc: optionalNullableString(20),
   rentalType: rentalTypeSchema,
   b2cMode: b2cModeSchema.nullable().optional(),
   b2bRiderMgmt: b2bRiderMgmtSchema.nullable().optional(),

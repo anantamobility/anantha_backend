@@ -79,6 +79,7 @@ export const riderDetailSelect = {
   dateOfLastWorkingDay: true,
   bankName: true,
   branch: true,
+  bankIfsc: true,
   _count: {
     select: {
       documents: true,
@@ -202,6 +203,7 @@ export async function createRider(input: CreateRiderInput, actor: AuditActor) {
         dateOfLastWorkingDay: input.dateOfLastWorkingDay ?? null,
         bankName: input.bankName ?? null,
         branch: input.branch ?? null,
+        bankIfsc: input.bankIfsc ?? null,
         dateOfBirth: input.dateOfBirth ?? null,
         gender: input.gender ?? null,
         emergencyContactName: input.emergencyContactName ?? null,
@@ -389,6 +391,7 @@ export async function updateRider(id: string, input: UpdateRiderInput, actor: Au
       }
       if (input.bankName !== undefined) data.bankName = input.bankName;
       if (input.branch !== undefined) data.branch = input.branch;
+      if (input.bankIfsc !== undefined) data.bankIfsc = input.bankIfsc;
       if (input.dateOfBirth !== undefined) {
         data.dateOfBirth = input.dateOfBirth;
       }

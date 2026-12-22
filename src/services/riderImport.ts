@@ -251,6 +251,7 @@ export async function validateRiderImportRows(
       dateOfLastWorkingDay: row.dateOfLastWorkingDay ?? null,
       bankName: row.bankName ?? null,
       branch: row.branch ?? null,
+      bankIfsc: row.bankIfsc ?? null,
       rentalType: row.rentalType,
       b2cMode: row.b2cMode ?? null,
       b2bRiderMgmt: row.b2bRiderMgmt ?? null,
