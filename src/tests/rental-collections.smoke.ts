@@ -640,8 +640,10 @@ describe("rental dues + collections", () => {
       .set("authorization", `Bearer ${token}`);
 
     expect(received.status, received.text).toBe(200);
+    expect(received.body.data.deposit.status).toBe("RECEIVED");
     expect(money(received.body.data.balance)).toBe("5000.00");
-    expect(money(received.body.data.refundableBalance)).toBe("2000.00");
+    expect(money(received.body.data.refundable)).toBe("2000.00");
+    expect(money(received.body.data.nonRefundable)).toBe("3000.00");
 
     const overReceived = await request(app)
       .post(`/riders/${rider.id}/deposit/receive`)
@@ -676,16 +678,20 @@ describe("rental dues + collections", () => {
 
     expect(refunded.status, refunded.text).toBe(201);
     expect(money(refunded.body.data.balance)).toBe("3000.00");
+    expect(money(refunded.body.data.refundable)).toBe("0.00");
+    expect(money(refunded.body.data.nonRefundable)).toBe("3000.00");
     expect(money(refunded.body.data.deduction.amount)).toBe("500.00");
     expect(refunded.body.data.transaction.type).toBe("REFUND");
-    expect(refunded.body.data.deposit.status).toBe("PARTIALLY_REFUNDED");
+    expect(refunded.body.data.deposit.status).toBe("REFUNDED");
 
     const ledger = await request(app)
       .get(`/deposits/${refunded.body.data.deposit.id}/ledger`)
       .set("authorization", `Bearer ${token}`);
 
     expect(ledger.status, ledger.text).toBe(200);
-    expect(money(ledger.body.data.refundableBalance)).toBe("0.00");
+    expect(money(ledger.body.data.balance)).toBe("3000.00");
+    expect(money(ledger.body.data.refundable)).toBe("0.00");
+    expect(money(ledger.body.data.nonRefundable)).toBe("3000.00");
     const types = (ledger.body.data.transactions as { type: string }[]).map(
       (transaction) => transaction.type
     );
@@ -993,7 +999,8 @@ describe("rental dues + collections", () => {
     expect(rental.status).toBe("ACTIVE");
     expect(Number(rental.securityDepositRequired)).toBe(5000);
     expect(money(res.body.data.deposit.balance)).toBe("4000.00");
-    expect(money(res.body.data.deposit.refundableBalance)).toBe("1000.00");
+    expect(money(res.body.data.deposit.refundable)).toBe("1000.00");
+    expect(money(res.body.data.deposit.nonRefundable)).toBe("3000.00");
 
     const beforeDeploy = await prisma.vehicleDeployment.count({
       where: { rentalId: rental.id },
@@ -1089,5 +1096,32 @@ describe("rental dues + collections", () => {
       .set("authorization", `Bearer ${token}`)
       .send({});
     expect(reject.status, reject.text).toBe(403);
+  });
+
+  it("marks PARTIALLY_REFUNDED then REFUNDED as refundable balance is debited", async () => {
+    const rental = approvalRentalIds[0];
+    const partial = await request(app)
+      .post(`/rentals/${rental}/deposit/refund`)
+      .set("authorization", `Bearer ${token}`)
+      .set("idempotency-key", `smoke-deposit-partial-${rental}`)
+      .send({ amount: "500" });
+
+    expect(partial.status, partial.text).toBe(201);
+    expect(partial.body.data.deposit.status).toBe("PARTIALLY_REFUNDED");
+    expect(money(partial.body.data.balance)).toBe("3500.00");
+    expect(money(partial.body.data.refundable)).toBe("500.00");
+    expect(money(partial.body.data.nonRefundable)).toBe("3000.00");
+
+    const full = await request(app)
+      .post(`/rentals/${rental}/deposit/refund`)
+      .set("authorization", `Bearer ${token}`)
+      .set("idempotency-key", `smoke-deposit-full-${rental}`)
+      .send({ amount: "500" });
+
+    expect(full.status, full.text).toBe(201);
+    expect(full.body.data.deposit.status).toBe("REFUNDED");
+    expect(money(full.body.data.balance)).toBe("3000.00");
+    expect(money(full.body.data.refundable)).toBe("0.00");
+    expect(money(full.body.data.nonRefundable)).toBe("3000.00");
   });
 });

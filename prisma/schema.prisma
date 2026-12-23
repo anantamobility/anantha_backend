@@ -100,14 +100,11 @@ enum WorkMode {
 }
 
 enum DepositStatus {
-  REQUIRED
-  PENDING_RECEIPT
+  PENDING
   PARTIALLY_RECEIVED
   RECEIVED
   PARTIALLY_REFUNDED
   REFUNDED
-  FORFEITED
-  CLOSED
 }
 
 enum DepositEntryType {
@@ -774,7 +771,7 @@ model Deposit {
   amountRequired         Decimal          @db.Decimal(14, 2)
   nonRefundableAmount    Decimal          @db.Decimal(14, 2)
   refundableAmount       Decimal          @db.Decimal(14, 2)
-  status                 DepositStatus    @default(REQUIRED)
+  status                 DepositStatus    @default(PENDING)
   dueDate        DateTime?        @db.Timestamptz(3)
   notes          String?
   createdAt      DateTime         @default(now()) @db.Timestamptz(3)

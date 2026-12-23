@@ -116,7 +116,7 @@ async function main() {
       amountRequired: "5000",
       nonRefundableAmount: "3000",
       refundableAmount: "2000",
-      status: "REQUIRED",
+      status: "PENDING",
     },
   });
 
@@ -159,7 +159,7 @@ async function main() {
       amountRequired: "5000",
       nonRefundableAmount: "3000",
       refundableAmount: "2000",
-      status: "REQUIRED",
+      status: "PENDING",
     },
   });
 

@@ -26,21 +26,17 @@ export const depositSelect = {
 } as const;
 
 function deriveDepositStatus(
-  input: { required: Prisma.Decimal; credits: Prisma.Decimal; debits: Prisma.Decimal; balance: Prisma.Decimal; }
+  input: { required: Prisma.Decimal; nonRefundableAmount: Prisma.Decimal; credits: Prisma.Decimal; debits: Prisma.Decimal; balance: Prisma.Decimal; }
 ) {
-  const { required, credits, debits, balance } = input;
-  if (required.lte(0) && credits.lte(0) && debits.lte(0)) return "CLOSED";
-
-  if (balance.lte(0)) {
-    if (debits.gt(0)) return "REFUNDED";
-    return required.gt(0) ? "PENDING_RECEIPT" : "CLOSED";
+  const { required, nonRefundableAmount, credits, debits, balance } = input;
+  if (credits.lte(0) && debits.lte(0)) return "PENDING";
+  if (balance.gte(required)) return "RECEIVED";
+  if (debits.gt(0)) {
+    return balance.gt(nonRefundableAmount)
+      ? "PARTIALLY_REFUNDED"
+      : "REFUNDED";
   }
-
-  if (balance.lt(required)) {
-    return debits.gt(0) ? "PARTIALLY_REFUNDED" : "PARTIALLY_RECEIVED";
-  }
-
-  return "RECEIVED";
+  return "PARTIALLY_RECEIVED";
 }
 
 async function depositTotals(tx: Tx, depositId: string) {
@@ -120,7 +116,7 @@ export async function getOrCreateDepositForRider(tx: Tx, riderId: string) {
       riderId,
       amountRequired,
       ...depositSplit(amountRequired),
-      status: "REQUIRED",
+      status: "PENDING",
     },
     update: {},
     select: depositSelect,
@@ -154,7 +150,7 @@ export async function syncRiderDepositAmount(
         riderId,
         amountRequired,
         ...depositSplit(amountRequired),
-        status: "REQUIRED",
+        status: "PENDING",
       },
       select: depositSelect,
     });
@@ -336,6 +332,7 @@ export async function recordDepositLedgerEntry(
 
   const status = deriveDepositStatus({
     required: toDecimal(deposit.amountRequired),
+    nonRefundableAmount: toDecimal(deposit.nonRefundableAmount),
     ...afterTotals,
   });
 
@@ -372,14 +369,16 @@ export async function recordDepositLedgerEntry(
     throwOnError: true,
   });
 
+  const refundable = refundableBalance(
+    afterTotals.balance,
+    toDecimal(deposit.nonRefundableAmount)
+  );
   return {
     deposit: updatedDeposit,
     transaction,
     balance: afterTotals.balance,
-    refundableBalance: refundableBalance(
-      afterTotals.balance,
-      toDecimal(deposit.nonRefundableAmount)
-    ),
+    refundable,
+    nonRefundable: afterTotals.balance.sub(refundable),
     credits: afterTotals.credits,
     debits: afterTotals.debits,
     duplicate: false,
@@ -498,14 +497,16 @@ async function depositResponse(riderId: string) {
   const totals = await prisma.$transaction(async (tx) =>
     depositTotals(tx, deposit.id)
   );
+  const refundable = refundableBalance(
+    totals.balance,
+    toDecimal(deposit.nonRefundableAmount)
+  );
 
   return {
     deposit,
     balance: totals.balance,
-    refundableBalance: refundableBalance(
-      totals.balance,
-      toDecimal(deposit.nonRefundableAmount)
-    ),
+    refundable,
+    nonRefundable: totals.balance.sub(refundable),
     totalCredits: totals.credits,
     totalDebits: totals.debits,
   };
@@ -555,13 +556,16 @@ export async function getDepositLedger(depositId: string, query: DepositLedgerQu
     depositTotals(prisma as unknown as Tx, deposit.id),
   ]);
 
+  const refundable = refundableBalance(
+    totals.balance,
+    toDecimal(deposit.nonRefundableAmount)
+  );
+
   return {
     depositId: deposit.id,
     balance: totals.balance,
-    refundableBalance: refundableBalance(
-      totals.balance,
-      toDecimal(deposit.nonRefundableAmount)
-    ),
+    refundable,
+    nonRefundable: totals.balance.sub(refundable),
     totalCredits: totals.credits,
     totalDebits: totals.debits,
     transactions,

@@ -1,6 +1,5 @@
 import prisma from "../database/prismaClient.js";
 import {
-  DepositStatus,
   Prisma,
   RentalStatus,
 } from "../generated/prisma/client.js";
@@ -307,13 +306,6 @@ export async function deleteClient(id: string, actor: AuditActor) {
       const openDeposits = await tx.deposit.count({
         where: {
           rider: { clientId: id },
-          status: {
-            notIn: [
-              DepositStatus.REFUNDED,
-              DepositStatus.FORFEITED,
-              DepositStatus.CLOSED,
-            ],
-          },
         },
       });
       if (openDeposits > 0) {
