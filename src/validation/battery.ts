@@ -3,7 +3,7 @@ import { z } from "zod";
 const optionalNullableString = (max: number) =>
   z.string().trim().min(1).max(max).nullable().optional();
 
-const reasonSchema = z.string().trim().min(1).max(500).optional();
+const notesSchema = z.string().trim().min(1).max(500).optional();
 
 export const createBatterySchema = z
   .object({
@@ -35,13 +35,13 @@ export const installBatterySchema = z
       .int("slot must be an integer")
       .min(1, "slot must be 1 or 2")
       .max(2, "slot must be 1 or 2"),
-    reason: reasonSchema,
+    notes: notesSchema,
   })
   .strict();
 
 export const removeBatterySchema = z
   .object({
-    reason: reasonSchema,
+    notes: notesSchema,
   })
   .strict()
   .default({});

@@ -792,7 +792,7 @@ model BatteryMovement {
   installedBy   User?             @relation("BatteryInstalledBy", fields: [installedById], references: [id], onDelete: Restrict)
   removedById   String?
   removedBy     User?             @relation("BatteryRemovedBy", fields: [removedById], references: [id], onDelete: Restrict)
-  reason        String?
+  notes         String?
   createdAt     DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
 

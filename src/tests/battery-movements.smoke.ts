@@ -126,7 +126,7 @@ describe("battery movements", () => {
 
   it("installs one battery on the single-battery vehicle slot 1", async () => {
     const res = await install(battery[1], singleVehicleId, 1, {
-      reason: "first install",
+      notes: "first install",
     });
     expect(res.status, res.text).toBe(201);
     const movement = res.body.data.movement;
@@ -134,7 +134,7 @@ describe("battery movements", () => {
     expect(movement.slot).toBe(1);
     expect(movement.installedById).toBeTruthy();
     expect(movement.startDate).toBeTruthy();
-    expect(movement.reason).toBe("first install");
+    expect(movement.notes).toBe("first install");
     expect(movement.battery.id).toBe(battery[1]);
     expect(movement.vehicle.id).toBe(singleVehicleId);
 
@@ -161,7 +161,7 @@ describe("battery movements", () => {
   });
 
   it("installs batteries in both slots of a double-battery vehicle", async () => {
-    const first = await install(battery[2], doubleVehicleId, 1, { reason: "initial" });
+    const first = await install(battery[2], doubleVehicleId, 1, { notes: "initial" });
     expect(first.status, first.text).toBe(201);
     const second = await install(battery[3], doubleVehicleId, 2);
     expect(second.status, second.text).toBe(201);
@@ -258,7 +258,7 @@ describe("battery movements", () => {
     expect(removed.body.data.movement.status).toBe("COMPLETED");
     expect(removed.body.data.movement.endDate).toBeTruthy();
     expect(removed.body.data.movement.removedById).toBeTruthy();
-    expect(removed.body.data.movement.reason).toBe("first install");
+    expect(removed.body.data.movement.notes).toBe("first install");
 
     const again = await request(app)
       .post(`/battery-movements/${firstMovementId}/remove`)
@@ -273,9 +273,9 @@ describe("battery movements", () => {
     const removedWithReason = await request(app)
       .post(`/battery-movements/${secondMovementId}/remove`)
       .set(auth())
-      .send({ reason: "swapped" });
+      .send({ notes: "swapped" });
     expect(removedWithReason.status, removedWithReason.text).toBe(200);
-    expect(removedWithReason.body.data.movement.reason).toBe("swapped");
+    expect(removedWithReason.body.data.movement.notes).toBe("swapped");
 
     const vehicle = await request(app)
       .get(`/vehicles/${singleVehicleId}`)
