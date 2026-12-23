@@ -13,7 +13,6 @@ export const deployOutSchema = z
     rentalId: z.uuid("rentalId must be a valid UUID"),
     vehicleId: z.uuid("vehicleId must be a valid UUID"),
     outHubId: z.uuid("outHubId must be a valid UUID"),
-    startDate: z.coerce.date().optional(),
     startOdometer: z.number().int().min(0).optional(),
     reason: z.string().trim().min(1).max(500).optional(),
   })

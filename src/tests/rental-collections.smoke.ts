@@ -444,6 +444,20 @@ describe("rental dues + collections", () => {
     expect(res.body.message).toContain("base location");
   });
 
+  it("rejects a client-supplied startDate on deploy-out", async () => {
+    const res = await request(app)
+      .post("/deployments/deploy-out")
+      .set("authorization", `Bearer ${token}`)
+      .send({
+        rentalId,
+        vehicleId,
+        outHubId: hubId,
+        startDate: new Date().toISOString(),
+      });
+
+    expect(res.status, res.text).toBe(400);
+  });
+
   it("deploys the vehicle out manually for the rental", async () => {
     const res = await request(app)
       .post("/deployments/deploy-out")

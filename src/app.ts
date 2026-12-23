@@ -19,6 +19,8 @@ import clientsRouter from './routes/clients.js'
 import ratecardsRouter from './routes/ratecards.js'
 import rentalsRouter from './routes/rentals.js'
 import deploymentsRouter from './routes/deployments.js'
+import batteriesRouter from './routes/batteries.js'
+import batteryMovementsRouter from './routes/batteryMovements.js'
 import collectionsRouter from './routes/collections.js'
 import ledgersRouter from './routes/ledgers.js'
 import payStatementsRouter from './routes/payStatements.js'
@@ -54,6 +56,8 @@ app.use("/clients", clientsRouter)
 app.use("/ratecards", ratecardsRouter)
 app.use("/rentals", rentalsRouter)
 app.use("/deployments", deploymentsRouter)
+app.use("/batteries", batteriesRouter)
+app.use("/battery-movements", batteryMovementsRouter)
 app.use("/collections", collectionsRouter)
 app.use(ledgersRouter)
 app.use("/pay-statements", payStatementsRouter)

@@ -2,6 +2,7 @@ import prisma from "../database/prismaClient.js";
 import { Prisma, VehicleStatus } from "../generated/prisma/client.js";
 import { AppError } from "../utils/errors.js";
 import { logAudit, type AuditActor } from "../utils/log.js";
+import { isSlotAllowed } from "./batteryMovement.js";
 import type {
   ChangeVehicleStatusInput,
   CreateVehicleInput,
@@ -44,9 +45,6 @@ export const vehicleDetailSelect = {
   nominalRange: true,
   chargingOptions: true,
   chargerProvided: true,
-  batteryNumber: true,
-  batteryModelNumber: true,
-  batteryBrand: true,
   registrationType: true,
   ownershipType: true,
   dateOfPurchase: true,
@@ -116,9 +114,6 @@ export async function createVehicle(input: CreateVehicleInput, actor: AuditActor
         nominalRange: input.nominalRange ?? null,
         chargingOptions: input.chargingOptions ?? null,
         chargerProvided: input.chargerProvided ?? null,
-        batteryNumber: input.batteryNumber ?? null,
-        batteryModelNumber: input.batteryModelNumber ?? null,
-        batteryBrand: input.batteryBrand ?? null,
         registrationType: input.registrationType ?? null,
         ownershipType: input.ownershipType ?? null,
         dateOfPurchase: input.dateOfPurchase ?? null,
@@ -234,15 +229,36 @@ export async function listVehicles(query: ListVehiclesQuery) {
 export async function getVehicleById(id: string) {
   const vehicle = await prisma.vehicle.findUnique({
     where: { id },
-    select: { ...vehicleDetailSelect, deletedAt: true },
+    select: {
+      ...vehicleDetailSelect,
+      deletedAt: true,
+      batteryMovements: {
+        where: { status: "ACTIVE" },
+        select: {
+          id: true,
+          slot: true,
+          startDate: true,
+          battery: {
+            select: {
+              id: true,
+              batteryNumber: true,
+              modelNumber: true,
+              brand: true,
+              isActive: true,
+            },
+          },
+        },
+        orderBy: { slot: "asc" },
+      },
+    },
   });
 
   if (!vehicle || vehicle.deletedAt) {
     throw new AppError("Vehicle not found", 404);
   }
 
-  const { deletedAt: _deletedAt, ...safeVehicle } = vehicle;
-  return safeVehicle;
+  const { deletedAt: _deletedAt, batteryMovements, ...safeVehicle } = vehicle;
+  return { ...safeVehicle, activeBatteries: batteryMovements };
 }
 
 export async function updateVehicle(id: string, input: UpdateVehicleInput, actor: AuditActor) {
@@ -274,13 +290,18 @@ export async function updateVehicle(id: string, input: UpdateVehicleInput, actor
       if (input.chargerProvided !== undefined) {
         data.chargerProvided = input.chargerProvided;
       }
-      if (input.batteryNumber !== undefined) {
-        data.batteryNumber = input.batteryNumber;
+      if (input.batteryType !== undefined && input.batteryType !== existing.batteryType) {
+        const active = await tx.batteryMovement.findMany({
+          where: { vehicleId: id, status: "ACTIVE" },
+          select: { slot: true },
+        });
+        if (active.some((movement) => !isSlotAllowed(input.batteryType!, movement.slot))) {
+          throw new AppError(
+            "Vehicle has batteries installed in slots not valid for the new battery type",
+            409
+          );
+        }
       }
-      if (input.batteryModelNumber !== undefined) {
-        data.batteryModelNumber = input.batteryModelNumber;
-      }
-      if (input.batteryBrand !== undefined) data.batteryBrand = input.batteryBrand;
       if (input.registrationType !== undefined) {
         data.registrationType = input.registrationType;
       }
@@ -375,7 +396,7 @@ export async function deleteVehicle(id: string, actor: AuditActor) {
         throw new AppError("Vehicle not found", 404);
       }
 
-      const [activeAssignments, openServices] = await Promise.all([
+      const [activeAssignments, openServices, activeBatteries] = await Promise.all([
         tx.vehicleDeployment.count({
           where: { vehicleId: id, status: "ACTIVE" },
         }),
@@ -385,11 +406,21 @@ export async function deleteVehicle(id: string, actor: AuditActor) {
             status: { notIn: ["COMPLETED", "CANCELLED"] },
           },
         }),
+        tx.batteryMovement.count({
+          where: { vehicleId: id, status: "ACTIVE" },
+        }),
       ]);
 
       if (activeAssignments > 0) {
         throw new AppError(
           "Vehicle cannot be deleted while it has an active assignment",
+          409
+        );
+      }
+
+      if (activeBatteries > 0) {
+        throw new AppError(
+          "Vehicle cannot be deleted while it has a battery installed",
           409
         );
       }

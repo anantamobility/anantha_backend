@@ -120,7 +120,7 @@ export async function deploymentOut(input: DeployOutInput, actor: AuditActor) {
           riderId: rental.riderId,
           outHubId: input.outHubId,
           assignedById: actor.userId,
-          startDate: input.startDate ?? new Date(),
+          startDate: new Date(),
           startOdometer: input.startOdometer ?? null,
           status: "ACTIVE",
           reason: input.reason ?? null,

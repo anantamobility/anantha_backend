@@ -354,6 +354,8 @@ model User {
   approvalRequestsDecided   ApprovalRequest[] @relation("ApprovalDecidedBy")
 
   assignmentsCreated             VehicleDeployment[]     @relation("AssignmentCreatedBy")
+  batteryMovementsInstalled      BatteryMovement[]       @relation("BatteryInstalledBy")
+  batteryMovementsRemoved        BatteryMovement[]       @relation("BatteryRemovedBy")
   // serviceStatusChanges           ServiceStatusHistory[]          @relation("ServiceStatusChangedBy")
   // vehicleHubChanges              VehicleHubHistory[]             @relation("VehicleHubChangedBy")
   servicesReported               Service[]               @relation("ServiceReportedBy")
@@ -524,9 +526,6 @@ model Vehicle {
   chargingOptions  String? // slow | fast
   chargerProvided  Boolean?
 
-  batteryNumber       String?
-  batteryModelNumber  String?
-  batteryBrand        String?
   registrationType String? // commercial / private
   ownershipType    String? // owned / leased / financed
 
@@ -563,6 +562,7 @@ model Vehicle {
   deletedAt       DateTime?     @db.Timestamptz(3)
 
   assignments                    VehicleDeployment[]
+  batteryMovements               BatteryMovement[]
   services                       Service[]
   replacementForServices         Service[]               @relation("ReplacementVehicle")
   inventoryMovements             InventoryMovement[]
@@ -761,6 +761,44 @@ model VehicleDeployment {
   @@index([outHubId])
   @@index([inHubId])
   @@map("vehicle_deployments")
+}
+
+// Battery asset. Active movement = currently installed on a vehicle.
+model Battery {
+  id            String            @id @default(uuid(7))
+  batteryNumber String            @unique
+  modelNumber   String?
+  brand         String?
+  isActive      Boolean           @default(true)
+  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
+
+  movements     BatteryMovement[]
+
+  @@map("batteries")
+}
+
+model BatteryMovement {
+  id            String            @id @default(uuid(7))
+  batteryId     String
+  battery       Battery           @relation(fields: [batteryId], references: [id], onDelete: Restrict)
+  vehicleId     String
+  vehicle       Vehicle           @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  slot          Int
+  status        AssignmentStatus  @default(ACTIVE)
+  startDate     DateTime          @db.Timestamptz(3)
+  endDate       DateTime?         @db.Timestamptz(3)
+  installedById String?
+  installedBy   User?             @relation("BatteryInstalledBy", fields: [installedById], references: [id], onDelete: Restrict)
+  removedById   String?
+  removedBy     User?             @relation("BatteryRemovedBy", fields: [removedById], references: [id], onDelete: Restrict)
+  reason        String?
+  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
+
+  @@index([batteryId, status])
+  @@index([vehicleId, slot, status])
+  @@map("battery_movements")
 }
 
 //not considered as revenue. only held p

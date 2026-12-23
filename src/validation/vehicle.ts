@@ -50,9 +50,6 @@ const vehicleBaseSchema = z.object({
   nominalRange: optionalInt,
   chargingOptions: optionalNullableString(50),
   chargerProvided: z.boolean().nullable().optional(),
-  batteryNumber: optionalNullableString(100),
-  batteryModelNumber: optionalNullableString(100),
-  batteryBrand: optionalNullableString(100),
   registrationType: optionalNullableString(50),
   ownershipType: optionalNullableString(50),
 

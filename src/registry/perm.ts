@@ -109,6 +109,10 @@ export const PERMISSION_REGISTRY = [
     ]
   },
   {
+    resource: 'battery',
+    actions: ['read', 'create', 'update']
+  },
+  {
     resource: 'approval',
     actions: ['read', 'decide'],
   },
