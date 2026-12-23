@@ -46,10 +46,15 @@ beforeAll(async () => {
   token = login.body.accessToken;
 
   const found = await prisma.rider.findFirst({
-    where: { user: { status: "ACTIVE" }, rentalType: "B2C", deletedAt: null },
+    where: {
+      user: { status: "ACTIVE" },
+      rentalType: "B2C",
+      b2cMode: "AML_RIDER",
+      deletedAt: null,
+    },
     select: { id: true, b2cMode: true, securityDepositAmount: true },
   });
-  expect(found, "no ACTIVE B2C rider in the DB").toBeTruthy();
+  expect(found, "no ACTIVE B2C AML_RIDER in the DB").toBeTruthy();
   rider = found!;
   // Rental create copies the rider's security deposit; park a known value
   // here and restore it in afterAll.
@@ -145,6 +150,23 @@ afterAll(async () => {
         });
       }
 
+      const statements = await tx.riderPayStatement.findMany({
+        where: { rentalId: { in: allRentalIds } },
+        select: { id: true },
+      });
+      const statementIds = statements.map((statement) => statement.id);
+      if (statementIds.length > 0) {
+        await tx.riderPayStatementLine.deleteMany({
+          where: { payStatementId: { in: statementIds } },
+        });
+        await tx.auditLog.deleteMany({
+          where: {
+            resource: "RiderPayStatement",
+            resourceId: { in: statementIds },
+          },
+        });
+      }
+
       const dues = await tx.rentalDue.findMany({
         where: { rentalId: { in: allRentalIds } },
         select: { id: true },
@@ -195,6 +217,15 @@ afterAll(async () => {
         where: { resource: "Deposit", resourceId: { in: depositIds } },
       });
       await tx.deposit.deleteMany({ where: { id: { in: depositIds } } });
+
+      if (statementIds.length > 0) {
+        await tx.ledgerEntry.deleteMany({
+          where: { payStatementId: { in: statementIds } },
+        });
+        await tx.riderPayStatement.deleteMany({
+          where: { id: { in: statementIds } },
+        });
+      }
 
       const deployments = await tx.vehicleDeployment.findMany({
         where: { rentalId: { in: allRentalIds } },
@@ -729,6 +760,135 @@ describe("rental dues + collections", () => {
     // 4 weekly periods plus the partial billed at close.
     expect(rentCharged).toBe(5);
     expect(collections).toBe(2);
+  });
+
+  it("deducts rent manually on a pay statement", async () => {
+    const dueBefore = await prisma.rentalDue.findUniqueOrThrow({
+      where: { rentalId },
+      select: { amountCollected: true, outstandingAmount: true },
+    });
+    const collectionsBefore = await prisma.collection.count({
+      where: { rentalDueId: dueId },
+    });
+
+    const res = await request(app)
+      .post("/pay-statements/generate")
+      .set("authorization", `Bearer ${token}`)
+      .set("idempotency-key", `smoke-ps-rent-${rentalId}`)
+      .send({
+        riderId: rider.id,
+        rentalId,
+        periodStart: dateOnly(-7),
+        grossCredits: "1000",
+        manualDeductions: [
+          {
+            lineType: "RENT_DEDUCTION",
+            amount: "100",
+            description: "Manual rent deduction",
+          },
+        ],
+      });
+
+    expect(res.status, res.text).toBe(201);
+    const statement = res.body.data.payStatement;
+    expect(statement.status).toBe("PAYABLE");
+    expect(money(statement.totalDeductions)).toBe("100.00");
+    expect(money(statement.netPayable)).toBe("900.00");
+    expect(statement.calculationSnapshot.rentDeduction).toBe("100");
+    expect(statement.calculationSnapshot.manualDeductionTotal).toBe("100");
+    const rentLines = (statement.lines as { lineType: string; amount: unknown }[])
+      .filter((line) => line.lineType === "RENT_DEDUCTION");
+    expect(rentLines).toHaveLength(1);
+    expect(money(rentLines[0].amount)).toBe("100.00");
+
+    const dueAfter = await prisma.rentalDue.findUniqueOrThrow({
+      where: { rentalId },
+      select: { amountCollected: true, outstandingAmount: true },
+    });
+    expect(money(dueAfter.amountCollected)).toBe(
+      (Number(dueBefore.amountCollected) + 100).toFixed(2)
+    );
+    expect(money(dueAfter.outstandingAmount)).toBe(
+      (Number(dueBefore.outstandingAmount) - 100).toFixed(2)
+    );
+    expect(
+      await prisma.collection.count({ where: { rentalDueId: dueId } })
+    ).toBe(collectionsBefore + 1);
+  });
+
+  it("rejects a manual rent deduction above the open due", async () => {
+    const dueBefore = await prisma.rentalDue.findUniqueOrThrow({
+      where: { rentalId },
+      select: { outstandingAmount: true },
+    });
+    const statementsBefore = await prisma.riderPayStatement.count({
+      where: { rentalId },
+    });
+
+    const res = await request(app)
+      .post("/pay-statements/generate")
+      .set("authorization", `Bearer ${token}`)
+      .set("idempotency-key", `smoke-ps-over-${rentalId}`)
+      .send({
+        riderId: rider.id,
+        rentalId,
+        periodStart: dateOnly(-14),
+        grossCredits: "100000",
+        manualDeductions: [
+          {
+            lineType: "RENT_DEDUCTION",
+            amount: dueBefore.outstandingAmount.add(1).toString(),
+            description: "Too much rent",
+          },
+        ],
+      });
+
+    expect(res.status, res.text).toBe(409);
+    expect(res.body.message).toContain("exceeds the outstanding");
+    expect(
+      await prisma.riderPayStatement.count({ where: { rentalId } })
+    ).toBe(statementsBefore);
+    const dueAfter = await prisma.rentalDue.findUniqueOrThrow({
+      where: { rentalId },
+      select: { outstandingAmount: true },
+    });
+    expect(money(dueAfter.outstandingAmount)).toBe(
+      money(dueBefore.outstandingAmount)
+    );
+  });
+
+  it("does not auto-deduct rent without a rent line", async () => {
+    const dueBefore = await prisma.rentalDue.findUniqueOrThrow({
+      where: { rentalId },
+      select: { amountCollected: true, outstandingAmount: true },
+    });
+
+    const res = await request(app)
+      .post("/pay-statements/generate")
+      .set("authorization", `Bearer ${token}`)
+      .set("idempotency-key", `smoke-ps-no-rent-${rentalId}`)
+      .send({
+        riderId: rider.id,
+        rentalId,
+        periodStart: dateOnly(-14),
+        grossCredits: "500",
+      });
+
+    expect(res.status, res.text).toBe(201);
+    const statement = res.body.data.payStatement;
+    expect(statement.status).toBe("PAYABLE");
+    expect(money(statement.totalDeductions)).toBe("0.00");
+    expect(money(statement.netPayable)).toBe("500.00");
+    expect(statement.lines).toHaveLength(1);
+    expect(statement.lines[0].lineType).toBe("DELIVERY_PAY");
+
+    const dueAfter = await prisma.rentalDue.findUniqueOrThrow({
+      where: { rentalId },
+      select: { amountCollected: true, outstandingAmount: true },
+    });
+    expect(money(dueAfter.outstandingAmount)).toBe(
+      money(dueBefore.outstandingAmount)
+    );
   });
 
   it("rejects a deposit shortfall on direct rental create", async () => {

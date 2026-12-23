@@ -24,4 +24,51 @@ describe("generatePayStatementSchema", () => {
       generatePayStatementSchema.safeParse({ ...base, rentalId: RENTAL }).success
     ).toBe(true);
   });
+
+  it("accepts a manual rent deduction", () => {
+    const result = generatePayStatementSchema.safeParse({
+      ...base,
+      rentalId: RENTAL,
+      manualDeductions: [
+        {
+          lineType: "RENT_DEDUCTION",
+          amount: "100",
+          description: "Manual rent deduction",
+          rentalId: RENTAL,
+        },
+      ],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects depositId on a rent deduction", () => {
+    const result = generatePayStatementSchema.safeParse({
+      ...base,
+      rentalId: RENTAL,
+      manualDeductions: [
+        {
+          lineType: "RENT_DEDUCTION",
+          amount: "100",
+          description: "Manual rent deduction",
+          depositId: RIDER,
+        },
+      ],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("requires depositId on a deposit deduction", () => {
+    const result = generatePayStatementSchema.safeParse({
+      ...base,
+      rentalId: RENTAL,
+      manualDeductions: [
+        {
+          lineType: "DEPOSIT_DEDUCTION",
+          amount: "100",
+          description: "Deposit top-up",
+        },
+      ],
+    });
+    expect(result.success).toBe(false);
+  });
 });

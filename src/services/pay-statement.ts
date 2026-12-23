@@ -268,145 +268,159 @@ export async function generatePayStatement(input: GeneratePayStatementInput, act
       //   data: { payStatementId: payStatement.id },
       // });
 
-      const due = await tx.rentalDue.findFirst({
-        where: {
-          rentalId: rental.id,
-          status: { in: [...OPEN_DUE_STATUSES] },
-          outstandingAmount: { gt: 0 },
-        },
-        select: {
-          id: true,
-          rentalId: true,
-          amountCollected: true,
-          outstandingAmount: true,
-          oldestUnpaidPeriodEnd: true,
-          billedThrough: true,
-          waivers: true,
-        },
-      });
-
       let rentDeduction = new Prisma.Decimal(0);
-      let remaining = grossCredits.sub(existingDeductionTotal); //currently always =grosscredits
-      if (remaining.lt(0)) remaining = new Prisma.Decimal(0);
       const rentAllocations: Array<{
         dueId: string;
         rentalId: string;
         amount: string;
       }> = [];
-
-      if (due) {
-        const outstanding = toDecimal(due.outstandingAmount);
-        const applied = Prisma.Decimal.min(outstanding, remaining);
-
-        const nextCollected = toDecimal(due.amountCollected).add(applied);
-        const view = buildRentalDueView({
-          rentalStartDate: rental.startDate,
-          period: rental.collectionPeriod,
-          billedThrough: due.billedThrough,
-          rates: {
-            dailyRate: rental.dailyRate,
-            weeklyRate: rental.weeklyRate,
-            monthlyRate: rental.monthlyRate,
-          },
-          amountCollected: nextCollected,
-          waivers: due.waivers,
-        });
-
-        const updated = await tx.rentalDue.updateMany({
-          where: { id: due.id, outstandingAmount: { gte: applied } },
-          data: {
-            amountCollected: { increment: applied },
-            outstandingAmount: { decrement: applied },
-            status: view.status,
-            oldestUnpaidPeriodEnd: view.oldestUnpaidPeriodEnd,
-          },
-        });
-
-        if (updated.count === 0) {
-          throw new AppError(
-            "Collection due was modified concurrently; please retry",
-            409
-          );
-        }
-
-        const collection = await tx.collection.create({
-          data: {
-            payerType: "RIDER",
-            riderId: rider.id,
-            rentalDueId: due.id,
-            amount: applied,
-            paymentMethod: "OTHER",
-            referenceNumber: null,
-            receivedAt: now,
-            receivedById: actor.userId,
-            notes: `Rent deducted from pay statement ${payStatement.statementNumber}`,
-          },
-          select: { id: true },
-        });
-
-        await recordLedgerEntry(
-          tx,
-          {
-            rentalId: rental.id,
-            entryType: "COLLECTION_RECEIVED",
-            direction: "CREDIT",
-            amount: applied,
-            occurredAt: now,
-            description: `Rent deducted from pay statement ${payStatement.statementNumber}`,
-            sourceType: "Collection",
-            sourceId: collection.id,
-          },
-          actor.userId
-        );
-
-        const deduction = await recordLedgerEntry(
-          tx,
-          {
-            riderId: rider.id,
-            entryType: "RENT_DEDUCTION",
-            direction: "DEBIT",
-            amount: applied,
-            occurredAt: now,
-            description: `Rent deducted for rental ${rental.rentalNumber}`,
-            sourceType: "RiderPayStatement",
-            sourceId: payStatement.id,
-            payStatementId: payStatement.id,
-            rentalId: rental.id,
-          },
-          actor.userId
-        );
-
-        await tx.riderPayStatementLine.create({
-          data: {
-            payStatementId: payStatement.id,
-            lineType: "RENT_DEDUCTION",
-            direction: "DEBIT",
-            amount: applied,
-            description: `Rent deducted for rental ${rental.rentalNumber}`,
-            rentalId: rental.id,
-            ledgerEntryId: deduction.id,
-            referenceType: "RentalDue",
-            referenceId: due.id,
-            snapshot: {
-              dueId: due.id,
-              billedThrough: due.billedThrough.toISOString(),
-            } as Prisma.InputJsonValue,
-          },
-        });
-
-        rentDeduction = rentDeduction.add(applied);
-        remaining = remaining.sub(applied);
-        rentAllocations.push({
-          dueId: due.id,
-          rentalId: rental.id,
-          amount: applied.toString(),
-        });
-      }
-
       let manualDeductionTotal = new Prisma.Decimal(0);
 
       for (const deduction of input.manualDeductions ?? []) {
         const amount = new Prisma.Decimal(deduction.amount);
+
+        if (deduction.lineType === "RENT_DEDUCTION") {
+          if (deduction.rentalId && deduction.rentalId !== rental.id) {
+            throw new AppError(
+              "Rent deduction must target the statement rental",
+              400
+            );
+          }
+
+          const due = await tx.rentalDue.findFirst({
+            where: {
+              rentalId: rental.id,
+              status: { in: [...OPEN_DUE_STATUSES] },
+              outstandingAmount: { gt: 0 },
+            },
+            select: {
+              id: true,
+              rentalId: true,
+              amountCollected: true,
+              outstandingAmount: true,
+              oldestUnpaidPeriodEnd: true,
+              billedThrough: true,
+              waivers: true,
+            },
+          });
+          if (!due) {
+            throw new AppError("No open rental due for rent deduction", 409);
+          }
+
+          const outstanding = toDecimal(due.outstandingAmount);
+          if (amount.gt(outstanding)) {
+            throw new AppError(
+              "Rent deduction exceeds the outstanding rental due",
+              409
+            );
+          }
+
+          const nextCollected = toDecimal(due.amountCollected).add(amount);
+          const view = buildRentalDueView({
+            rentalStartDate: rental.startDate,
+            period: rental.collectionPeriod,
+            billedThrough: due.billedThrough,
+            rates: {
+              dailyRate: rental.dailyRate,
+              weeklyRate: rental.weeklyRate,
+              monthlyRate: rental.monthlyRate,
+            },
+            amountCollected: nextCollected,
+            waivers: due.waivers,
+          });
+
+          const updated = await tx.rentalDue.updateMany({
+            where: { id: due.id, outstandingAmount: { gte: amount } },
+            data: {
+              amountCollected: { increment: amount },
+              outstandingAmount: { decrement: amount },
+              status: view.status,
+              oldestUnpaidPeriodEnd: view.oldestUnpaidPeriodEnd,
+            },
+          });
+
+          if (updated.count === 0) {
+            throw new AppError(
+              "Collection due was modified concurrently; please retry",
+              409
+            );
+          }
+
+          const collection = await tx.collection.create({
+            data: {
+              payerType: "RIDER",
+              riderId: rider.id,
+              rentalDueId: due.id,
+              amount,
+              paymentMethod: "OTHER",
+              referenceNumber: null,
+              receivedAt: now,
+              receivedById: actor.userId,
+              notes: `Rent deducted from pay statement ${payStatement.statementNumber}`,
+            },
+            select: { id: true },
+          });
+
+          await recordLedgerEntry(
+            tx,
+            {
+              rentalId: rental.id,
+              entryType: "COLLECTION_RECEIVED",
+              direction: "CREDIT",
+              amount,
+              occurredAt: now,
+              description: deduction.description,
+              sourceType: "Collection",
+              sourceId: collection.id,
+            },
+            actor.userId
+          );
+
+          const entry = await recordLedgerEntry(
+            tx,
+            {
+              riderId: rider.id,
+              entryType: "RENT_DEDUCTION",
+              direction: "DEBIT",
+              amount,
+              occurredAt: now,
+              description: deduction.description,
+              sourceType: "RiderPayStatement",
+              sourceId: payStatement.id,
+              payStatementId: payStatement.id,
+              rentalId: rental.id,
+            },
+            actor.userId
+          );
+
+          await tx.riderPayStatementLine.create({
+            data: {
+              payStatementId: payStatement.id,
+              lineType: "RENT_DEDUCTION",
+              direction: "DEBIT",
+              amount,
+              description: deduction.description,
+              rentalId: rental.id,
+              ledgerEntryId: entry.id,
+              referenceType: "RentalDue",
+              referenceId: due.id,
+              snapshot: {
+                dueId: due.id,
+                billedThrough: due.billedThrough.toISOString(),
+              } as Prisma.InputJsonValue,
+            },
+          });
+
+          rentDeduction = rentDeduction.add(amount);
+          rentAllocations.push({
+            dueId: due.id,
+            rentalId: rental.id,
+            amount: amount.toString(),
+          });
+          manualDeductionTotal = manualDeductionTotal.add(amount);
+          continue;
+        }
+
         const entry = await recordLedgerEntry(
           tx,
           {
@@ -502,9 +516,7 @@ export async function generatePayStatement(input: GeneratePayStatementInput, act
         manualDeductionTotal = manualDeductionTotal.add(amount);
       }
 
-      const totalDeductions = existingDeductionTotal
-        .add(rentDeduction)
-        .add(manualDeductionTotal);
+      const totalDeductions = existingDeductionTotal.add(manualDeductionTotal);
       const net = grossCredits.sub(totalDeductions);
 
       if (net.lt(0)) {
