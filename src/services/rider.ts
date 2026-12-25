@@ -12,7 +12,6 @@ import {
 } from "./user.js";
 import { generateRiderId } from "../utils/idGenerator.js";
 import { SECURITY_DEPOSIT_AMOUNT } from "../utils/deposit.js";
-import { syncRiderDepositAmount } from "./depositLedger.js";
 import type {
   ChangeRiderStatusInput,
   CreateRiderInput,
@@ -224,11 +223,6 @@ export async function createRider(input: CreateRiderInput, actor: AuditActor) {
         data,
         select: riderDetailSelect,
       });
-      await syncRiderDepositAmount(
-        tx,
-        rider.id,
-        new Prisma.Decimal(SECURITY_DEPOSIT_AMOUNT)
-      );
       const { address: _address, ...riderAudit } = rider;
 
       await logAudit({

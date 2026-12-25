@@ -449,7 +449,7 @@ export async function generatePayStatement(input: GeneratePayStatementInput, act
             where: { id: deduction.depositId! },
             select: {
               id: true,
-              riderId: true,
+              rentalId: true,
               amountRequired: true,
             },
           });
@@ -457,9 +457,9 @@ export async function generatePayStatement(input: GeneratePayStatementInput, act
           if (!deposit) {
             throw new AppError("Security deposit not found", 404);
           }
-          if (deposit.riderId !== rider.id) {
+          if (deposit.rentalId !== rental.id) {
             throw new AppError(
-              "Security deposit does not belong to this rider",
+              "Security deposit does not belong to this rental",
               409
             );
           }
@@ -483,7 +483,7 @@ export async function generatePayStatement(input: GeneratePayStatementInput, act
           }
 
           await recordDepositLedgerEntry(tx, {
-            riderId: deposit.riderId,
+            rentalId: rental.id,
             type: "RECEIPT",
             direction: "CREDIT",
             amount,

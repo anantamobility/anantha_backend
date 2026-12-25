@@ -32,6 +32,7 @@ let supervisorToken = "";
 let tempSupervisorId = "";
 const approvalIds: string[] = [];
 const approvalRentalIds: string[] = [];
+const extraRentalIds: string[] = [];
 
 const dateOnly = (offsetDays: number) =>
   new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
@@ -138,7 +139,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  const allRentalIds = [rentalId, ...approvalRentalIds].filter(Boolean);
+  const allRentalIds = [rentalId, ...approvalRentalIds, ...extraRentalIds].filter(Boolean);
   if (allRentalIds.length > 0 || approvalIds.length > 0 || tempSupervisorId) {
     await prisma.$transaction(async (tx) => {
       if (approvalIds.length > 0) {
@@ -190,7 +191,7 @@ afterAll(async () => {
       });
 
       const deposits = await tx.deposit.findMany({
-        where: { riderId: rider.id },
+        where: { rentalId: { in: allRentalIds } },
         select: { id: true },
       });
       const depositIds = deposits.map((deposit) => deposit.id);
@@ -650,17 +651,19 @@ describe("rental dues + collections", () => {
 
   it("records a deposit refund with a retained deduction", async () => {
     const received = await request(app)
-      .get(`/riders/${rider.id}/deposit`)
+      .get(`/rentals/${rentalId}/deposit`)
       .set("authorization", `Bearer ${token}`);
 
     expect(received.status, received.text).toBe(200);
     expect(received.body.data.deposit.status).toBe("RECEIVED");
+    expect(received.body.data.deposit.rentalId).toBe(rentalId);
+    expect(received.body.data.deposit.riderId).toBeUndefined();
     expect(money(received.body.data.balance)).toBe("5000.00");
     expect(money(received.body.data.refundable)).toBe("2000.00");
     expect(money(received.body.data.nonRefundable)).toBe("3000.00");
 
     const overReceived = await request(app)
-      .post(`/riders/${rider.id}/deposit/receive`)
+      .post(`/rentals/${rentalId}/deposit/receive`)
       .set("authorization", `Bearer ${token}`)
       .set("idempotency-key", `smoke-deposit-over-receive-${rentalId}`)
       .send({ amount: "1", paymentMethod: "CASH" });
@@ -929,7 +932,7 @@ describe("rental dues + collections", () => {
     expect(res.body.message).toContain("shortfall requires approval");
   });
 
-  it("rejects a shortfall approval request when the remaining deposit is covered", async () => {
+  it("rejects a shortfall approval request when the full deposit is covered", async () => {
     const res = await request(app)
       .post("/approvals/rental-deposit-shortfall")
       .set("authorization", `Bearer ${supervisorToken}`)
@@ -940,7 +943,7 @@ describe("rental dues + collections", () => {
         hubId,
         startDate: dateOnly(0),
         rateCardId,
-        deposit: { amount: "2000", paymentMethod: "CASH" },
+        deposit: { amount: "5000", paymentMethod: "CASH" },
       });
 
     expect(res.status, res.text).toBe(400);
@@ -1012,9 +1015,10 @@ describe("rental dues + collections", () => {
     expect(res.body.data.approval.rentalId).toBe(rental.id);
     expect(rental.status).toBe("ACTIVE");
     expect(Number(rental.securityDepositRequired)).toBe(5000);
-    expect(money(res.body.data.deposit.balance)).toBe("4000.00");
-    expect(money(res.body.data.deposit.refundable)).toBe("1000.00");
-    expect(money(res.body.data.deposit.nonRefundable)).toBe("3000.00");
+    expect(money(res.body.data.deposit.balance)).toBe("1000.00");
+    expect(money(res.body.data.deposit.refundable)).toBe("0.00");
+    expect(money(res.body.data.deposit.nonRefundable)).toBe("1000.00");
+    expect(res.body.data.deposit.deposit.rentalId).toBe(rental.id);
 
     const beforeDeploy = await prisma.vehicleDeployment.count({
       where: { rentalId: rental.id },
@@ -1076,10 +1080,10 @@ describe("rental dues + collections", () => {
     expect(await prisma.rental.count()).toBe(rentalsBefore);
 
     const deposit = await request(app)
-      .get(`/riders/${rider.id}/deposit`)
+      .get(`/rentals/${approvalRentalIds[0]}/deposit`)
       .set("authorization", `Bearer ${token}`);
     expect(deposit.status, deposit.text).toBe(200);
-    expect(money(deposit.body.data.balance)).toBe("4000.00");
+    expect(money(deposit.body.data.balance)).toBe("1000.00");
   });
 
   it("blocks the requester from deciding their own approval request", async () => {
@@ -1112,8 +1116,87 @@ describe("rental dues + collections", () => {
     expect(reject.status, reject.text).toBe(403);
   });
 
+  it("rejects a deposit deduction from another rental", async () => {
+    const rental = approvalRentalIds[0];
+    const oldDeposit = await prisma.deposit.findUniqueOrThrow({
+      where: { rentalId },
+      select: { id: true },
+    });
+
+    const res = await request(app)
+      .post("/pay-statements/generate")
+      .set("authorization", `Bearer ${token}`)
+      .set("idempotency-key", `smoke-ps-wrong-deposit-${rental}`)
+      .send({
+        riderId: rider.id,
+        rentalId: rental,
+        periodStart: dateOnly(-7),
+        grossCredits: "1000",
+        manualDeductions: [
+          {
+            lineType: "DEPOSIT_DEDUCTION",
+            amount: "100",
+            description: "Wrong rental deposit",
+            depositId: oldDeposit.id,
+          },
+        ],
+      });
+
+    expect(res.status, res.text).toBe(409);
+    expect(res.body.message).toContain("does not belong to this rental");
+  });
+
+  it("deducts a deposit top-up from a pay statement for its rental", async () => {
+    const rental = approvalRentalIds[0];
+    const deposit = await prisma.deposit.findUniqueOrThrow({
+      where: { rentalId: rental },
+      select: { id: true },
+    });
+
+    const res = await request(app)
+      .post("/pay-statements/generate")
+      .set("authorization", `Bearer ${token}`)
+      .set("idempotency-key", `smoke-ps-deposit-${rental}`)
+      .send({
+        riderId: rider.id,
+        rentalId: rental,
+        periodStart: dateOnly(-7),
+        grossCredits: "1000",
+        manualDeductions: [
+          {
+            lineType: "DEPOSIT_DEDUCTION",
+            amount: "500",
+            description: "Deposit top-up",
+            depositId: deposit.id,
+          },
+        ],
+      });
+
+    expect(res.status, res.text).toBe(201);
+    expect(money(res.body.data.payStatement.totalDeductions)).toBe("500.00");
+    expect(money(res.body.data.payStatement.netPayable)).toBe("500.00");
+
+    const after = await request(app)
+      .get(`/rentals/${rental}/deposit`)
+      .set("authorization", `Bearer ${token}`);
+    expect(after.status, after.text).toBe(200);
+    expect(money(after.body.data.balance)).toBe("1500.00");
+    expect(money(after.body.data.refundable)).toBe("0.00");
+    expect(money(after.body.data.nonRefundable)).toBe("1500.00");
+  });
+
   it("marks PARTIALLY_REFUNDED then REFUNDED as refundable balance is debited", async () => {
     const rental = approvalRentalIds[0];
+    const topUp = await request(app)
+      .post(`/rentals/${rental}/deposit/receive`)
+      .set("authorization", `Bearer ${token}`)
+      .set("idempotency-key", `smoke-deposit-topup-${rental}`)
+      .send({ amount: "3500", paymentMethod: "CASH" });
+
+    expect(topUp.status, topUp.text).toBe(201);
+    expect(topUp.body.data.deposit.status).toBe("RECEIVED");
+    expect(money(topUp.body.data.balance)).toBe("5000.00");
+
     const partial = await request(app)
       .post(`/rentals/${rental}/deposit/refund`)
       .set("authorization", `Bearer ${token}`)
@@ -1122,20 +1205,69 @@ describe("rental dues + collections", () => {
 
     expect(partial.status, partial.text).toBe(201);
     expect(partial.body.data.deposit.status).toBe("PARTIALLY_REFUNDED");
-    expect(money(partial.body.data.balance)).toBe("3500.00");
-    expect(money(partial.body.data.refundable)).toBe("500.00");
+    expect(money(partial.body.data.balance)).toBe("4500.00");
+    expect(money(partial.body.data.refundable)).toBe("1500.00");
     expect(money(partial.body.data.nonRefundable)).toBe("3000.00");
 
     const full = await request(app)
       .post(`/rentals/${rental}/deposit/refund`)
       .set("authorization", `Bearer ${token}`)
       .set("idempotency-key", `smoke-deposit-full-${rental}`)
-      .send({ amount: "500" });
+      .send({ amount: "1500" });
 
     expect(full.status, full.text).toBe(201);
     expect(full.body.data.deposit.status).toBe("REFUNDED");
     expect(money(full.body.data.balance)).toBe("3000.00");
     expect(money(full.body.data.refundable)).toBe("0.00");
     expect(money(full.body.data.nonRefundable)).toBe("3000.00");
+  });
+
+  it("gives a new rental a fresh deposit and keeps the closed rental deposit", async () => {
+    const oldDeposit = await prisma.deposit.findUniqueOrThrow({
+      where: { rentalId },
+      select: { id: true },
+    });
+
+    const res = await request(app)
+      .post("/rentals")
+      .set("authorization", `Bearer ${token}`)
+      .send({
+        rentalType: "B2C",
+        b2cMode: rider.b2cMode,
+        riderId: rider.id,
+        hubId,
+        startDate: dateOnly(0),
+        rateCardId,
+        deposit: { amount: "5000", paymentMethod: "CASH" },
+      });
+
+    expect(res.status, res.text).toBe(201);
+    const newRentalId = res.body.data.rental.id as string;
+    extraRentalIds.push(newRentalId);
+
+    const fresh = await request(app)
+      .get(`/rentals/${newRentalId}/deposit`)
+      .set("authorization", `Bearer ${token}`);
+    expect(fresh.status, fresh.text).toBe(200);
+    expect(fresh.body.data.deposit.id).not.toBe(oldDeposit.id);
+    expect(fresh.body.data.deposit.rentalId).toBe(newRentalId);
+    expect(fresh.body.data.deposit.status).toBe("RECEIVED");
+    expect(money(fresh.body.data.balance)).toBe("5000.00");
+    expect(money(fresh.body.data.refundable)).toBe("2000.00");
+    expect(money(fresh.body.data.nonRefundable)).toBe("3000.00");
+
+    const old = await request(app)
+      .get(`/rentals/${rentalId}/deposit`)
+      .set("authorization", `Bearer ${token}`);
+    expect(old.status, old.text).toBe(200);
+    expect(old.body.data.deposit.id).toBe(oldDeposit.id);
+    expect(old.body.data.deposit.rentalId).toBe(rentalId);
+    expect(old.body.data.deposit.status).toBe("REFUNDED");
+    expect(money(old.body.data.balance)).toBe("3000.00");
+
+    const removedRoute = await request(app)
+      .get(`/riders/${rider.id}/deposit`)
+      .set("authorization", `Bearer ${token}`);
+    expect(removedRoute.status, removedRoute.text).toBe(404);
   });
 });

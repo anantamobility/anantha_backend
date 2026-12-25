@@ -14,7 +14,7 @@ Client 1 --- * Rental * --- 1 Rider (optional)
 ```
 
 - A `Rental` is the operational contract. Pricing is frozen in `rateSnapshot` at creation.
-- A rider has one security deposit (`Deposit.riderId` is unique). It is not owned by a rental or a client.
+- Each rental has one security deposit (`Deposit.rentalId` is unique).
 - A deposit balance is derived from its transactions; the `Deposit` row stores status and required amount only.
 - Rent charges are materialised as `RentalCollectionDue` periods.
 - A `Collection` records money received. When cleared it is allocated oldest-first across open dues.
@@ -67,32 +67,27 @@ Rentals are created in `DRAFT`. Activation requires an active vehicle assignment
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `riderId` | UUID | Unique; the deposit belongs to the rider |
+| `rentalId` | UUID | Unique; the deposit belongs to the rental |
 | `payerType` | `RIDER`, `CLIENT` | Chosen per receipt, not stored on the deposit. `CLIENT` requires the rider to have a client |
-| `amountRequired` | decimal | Copied from the rider's security deposit amount; synced only while balance is 0 |
-| `status` | `REQUIRED`, `PENDING_RECEIPT`, `PARTIALLY_RECEIVED`, `RECEIVED`, `PARTIALLY_REFUNDED`, `REFUNDED`, `CLOSED` | Derived from transactions |
+| `amountRequired` | decimal | Fixed `5000` copied from the rider's security deposit amount at rental create |
+| `status` | `PENDING`, `PARTIALLY_RECEIVED`, `RECEIVED`, `PARTIALLY_REFUNDED`, `REFUNDED` | Derived from transactions |
 
 `DepositLedger` fields: `type` (`RECEIPT`, `REFUND`, `DEDUCTION`), `direction` (`CREDIT`, `DEBIT`), `amount`, `reference`, `reason`, `authorizedById`, `collectionId`, `payStatementId`, `createdAt`.
 
 Rules:
 
-- One deposit row per rider, created when the rider's security deposit amount is set.
-- Receipts and refunds require at least one `ACTIVE` rental for the rider.
+- One deposit row per rental, created in the same transaction as the rental. Rider create creates no deposit.
+- Receipts and refunds require that rental to be `ACTIVE`.
 - A client-paid receipt writes a `Collection` with `payerType CLIENT` and the rider's `clientId`.
-- A debit may not exceed the current balance.
+- A debit may not exceed the refundable balance (`max(0, balance - 3000)`).
 - An explicit `idempotencyKey` deduplicates requests.
 - Refunds and deductions never delete transactions.
-- The rider's `securityDepositAmount` can only change while the deposit balance is 0; the deposit's `amountRequired` follows it.
-- Rental close requires a deposit balance of 0: `Refund the security deposit before closing the rental`. Close no longer accepts `depositRefund`.
-- `GET/POST /rentals/:id/deposit*` remain as aliases resolving through the rental's rider.
+- Rental close requires the refundable balance to be `0`: `Refund the security deposit before closing the rental`. Non-refundable balance remains on that rental's deposit; a new rental gets a fresh deposit.
+- Rider-level deposit routes are removed. Use `/rentals/:id/deposit*` and `/deposits/:id/ledger`.
 
 ## Migration and seed
 
-Before upgrading an existing database, consolidate deposits per rider; the migration makes `deposits.riderId` unique and drops `rentalId`, `clientId` and `payerType`.
-
-```bash
-psql "$DATABASE_URL" -c 'SELECT "rentalId", COUNT(*) FROM deposits WHERE "rentalId" IS NOT NULL GROUP BY "rentalId" HAVING COUNT(*) > 1;'
-```
+The `20261225000000_deposit_per_rental` migration wipes existing deposits, deposit ledger entries and `DEPOSIT` collections, then replaces `deposits.riderId` with `deposits.rentalId`.
 
 Apply and seed:
 
@@ -147,10 +142,9 @@ All routes require a bearer token.
 | `PATCH` | `/rentals/:id/activate` | `rental:activate` |
 | `PATCH` | `/rentals/:id/close` | `rental:close` |
 | `GET` | `/rentals/:id/deposit` | `deposit:read` |
-| `GET` | `/rentals/:id/deposit/ledger` | `deposit:read` |
+| `GET` | `/deposits/:id/ledger` | `deposit:read` |
 | `POST` | `/rentals/:id/deposit/receive` | `deposit:receive` |
 | `POST` | `/rentals/:id/deposit/refund` | `deposit:refund` |
-| `POST` | `/rentals/:id/deposit/adjust` | `deposit:adjust` |
 | `GET` | `/rentals/:id/dues` | `collection:read` |
 | `POST` | `/rentals/:id/dues/generate` | `collection:due:generate` |
 | `GET` | `/rentals/:id/collections` | `collection:read` |

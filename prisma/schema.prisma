@@ -461,7 +461,6 @@ model Rider {
 
   rentals                Rental[]
   assignments            VehicleDeployment[]
-  deposits               Deposit[]
   collections            Collection[]
   payStatements          RiderPayStatement[]
   ledgerEntries          LedgerEntry[]
@@ -718,6 +717,7 @@ model Rental {
   replacementAssignmentsForOriginal   ReplacementAssignment[] @relation("ReplacementOriginalRental")
   replacementAssignmentsAsReplacement ReplacementAssignment[] @relation("ReplacementRental")
   approvalRequest                     ApprovalRequest?
+  deposit                             Deposit?
 
   @@index([clientId, status])
   @@index([rateCardId])
@@ -804,8 +804,8 @@ model BatteryMovement {
 //not considered as revenue. only held p
 model Deposit {
   id                     String           @id @default(uuid(7))
-  riderId                String           @unique
-  rider                  Rider            @relation(fields: [riderId], references: [id], onDelete: Restrict)
+  rentalId               String           @unique
+  rental                 Rental           @relation(fields: [rentalId], references: [id], onDelete: Restrict)
   amountRequired         Decimal          @db.Decimal(14, 2)
   nonRefundableAmount    Decimal          @db.Decimal(14, 2)
   refundableAmount       Decimal          @db.Decimal(14, 2)

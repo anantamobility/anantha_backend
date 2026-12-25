@@ -4,8 +4,8 @@ import prisma from "../database/prismaClient.js";
 import { AppError } from "../utils/errors.js";
 import { logAudit, type AuditActor } from "../utils/log.js";
 import {
-  getDepositBalanceByRider,
-  lockRiderDeposit,
+  createRentalDeposit,
+  getDepositBalanceByRental,
   recordDepositLedgerEntry,
 } from "./depositLedger.js";
 import {
@@ -268,22 +268,15 @@ export async function createRentalInTx(
     );
   }
 
+  const depositRequired = toDecimal(rider.securityDepositAmount);
   const depositAmount = new Prisma.Decimal(input.deposit.amount);
-  const depositState = await lockRiderDeposit(
-    tx,
-    rider.id,
-    toDecimal(rider.securityDepositAmount)
-  );
-  if (depositAmount.gt(depositState.remaining)) {
+  if (depositAmount.gt(depositRequired)) {
     throw new AppError(
       "Security deposit receipt exceeds the required deposit amount",
       409
     );
   }
-  if (
-    depositAmount.lt(depositState.remaining) &&
-    !options.allowDepositShortfall
-  ) {
+  if (depositAmount.lt(depositRequired) && !options.allowDepositShortfall) {
     throw new AppError("Security deposit shortfall requires approval", 409);
   }
   if (depositAmount.gt(0) && !input.deposit.paymentMethod) {
@@ -316,9 +309,11 @@ export async function createRentalInTx(
     select: rentalDetailSelect,
   });
 
+  await createRentalDeposit(tx, rental.id, depositRequired);
+
   if (depositAmount.gt(0)) {
     await recordDepositLedgerEntry(tx, {
-      riderId: rider.id,
+      rentalId: rental.id,
       type: "RECEIPT",
       direction: "CREDIT",
       amount: depositAmount,
@@ -454,14 +449,12 @@ export async function closeRental(id: string, input: CloseRentalInput, actor: Au
         );
       }
 
-      if (rental.riderId) {
-        const depositBalance = await getDepositBalanceByRider(tx, rental.riderId);
-        if (depositBalance.refundableBalance.gt(0)) {
-          throw new AppError(
-            "Refund the security deposit before closing the rental",
-            409
-          );
-        }
+      const depositBalance = await getDepositBalanceByRental(tx, rental.id);
+      if (depositBalance.refundableBalance.gt(0)) {
+        throw new AppError(
+          "Refund the security deposit before closing the rental",
+          409
+        );
       }
 
       const activeDeployments = await tx.vehicleDeployment.count({
@@ -481,13 +474,7 @@ export async function closeRental(id: string, input: CloseRentalInput, actor: Au
       });
 
       const financialSummary = await getRentalFinancialSummary(tx, rental.id);
-      const depositTotals = rental.riderId
-        ? await getDepositBalanceByRider(tx, rental.riderId)
-        : {
-            credits: new Prisma.Decimal(0),
-            debits: new Prisma.Decimal(0),
-            balance: new Prisma.Decimal(0),
-          };
+      const depositTotals = await getDepositBalanceByRental(tx, rental.id);
 
       const closedAt = new Date();
       const statementSnapshot = {

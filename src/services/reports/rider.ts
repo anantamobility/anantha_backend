@@ -51,6 +51,7 @@ export async function riderReport(query: RiderReportQuery): Promise<ReportResult
     prisma.rider.findMany({
       where,
       select: {
+        id: true,
         riderCode: true,
         fullName: true,
         rentalType: true,
@@ -64,7 +65,6 @@ export async function riderReport(query: RiderReportQuery): Promise<ReportResult
         _count: {
           select: {
             rentals: true,
-            deposits: true,
             collections: true,
           },
         },
@@ -75,6 +75,17 @@ export async function riderReport(query: RiderReportQuery): Promise<ReportResult
     }),
     prisma.rider.count({ where }),
   ]);
+  const depositCounts = await prisma.rental.groupBy({
+    by: ["riderId"],
+    where: {
+      riderId: { in: rows.map((row) => row.id) },
+      deposit: { isNot: null },
+    },
+    _count: { _all: true },
+  });
+  const depositCountByRider = new Map(
+    depositCounts.map((row) => [row.riderId, row._count._all])
+  );
 
   return {
     name: "riders",
@@ -102,7 +113,7 @@ export async function riderReport(query: RiderReportQuery): Promise<ReportResult
       hubCode: row.hub?.hubCode ?? "",
       hubName: row.hub?.name ?? "",
       rentalCount: row._count.rentals,
-      depositCount: row._count.deposits,
+      depositCount: depositCountByRider.get(row.id) ?? 0,
       collectionCount: row._count.collections,
       onboardedAt: row.onboardedAt,
       createdAt: row.createdAt,

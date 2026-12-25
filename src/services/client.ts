@@ -305,7 +305,7 @@ export async function deleteClient(id: string, actor: AuditActor) {
 
       const openDeposits = await tx.deposit.count({
         where: {
-          rider: { clientId: id },
+          rental: { clientId: id },
         },
       });
       if (openDeposits > 0) {

@@ -2,10 +2,7 @@ import { Prisma } from "../generated/prisma/client.js";
 import prisma from "../database/prismaClient.js";
 import { AppError } from "../utils/errors.js";
 import { logAudit, type AuditActor } from "../utils/log.js";
-import {
-  getDepositBalanceByRider,
-  getRiderDeposit,
-} from "./depositLedger.js";
+import { getRentalDeposit } from "./depositLedger.js";
 import { createRentalInTx } from "./rental.js";
 import { toDecimal } from "./rental-schedule.js";
 import { rentalDepositShortfallRequestSchema } from "../validation/approval.js";
@@ -87,10 +84,8 @@ export async function createRentalDepositShortfallApproval(
         );
       }
 
-      const balance = await getDepositBalanceByRider(tx, rider.id);
-      const remaining = amountRequired.sub(balance.balance);
       const amount = new Prisma.Decimal(input.deposit.amount);
-      if (remaining.lte(0) || amount.gte(remaining)) {
+      if (amount.gte(amountRequired)) {
         throw new AppError(
           "Security deposit covers the required amount; create the rental directly",
           400
@@ -236,9 +231,7 @@ export async function approveApproval(
       return { approval: updated, rental };
     });
 
-    const deposit = result.rental.riderId
-      ? await getRiderDeposit(result.rental.riderId)
-      : null;
+    const deposit = await getRentalDeposit(result.rental.id);
     return { ...result, deposit };
   } catch (err) {
     throw (
