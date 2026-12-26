@@ -22,6 +22,7 @@ export const deployInSchema = z
   .object({
     inHubId: z.uuid("inHubId must be a valid UUID"),
     endOdometer: z.number().int().min(0).optional(),
+    reason: z.string().trim().min(1).max(500).optional(),
   })
   .strict();
 

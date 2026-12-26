@@ -16,6 +16,11 @@ export function isSlotAllowed(batteryType: BatteryType, slot: number) {
   return ALLOWED_SLOTS[batteryType].includes(slot);
 }
 
+export function hasRequiredBatteries(batteryType: BatteryType, installedCount: number) {
+  if (batteryType === BatteryType.SINGLE_BATTERY) return installedCount === 1;
+  return installedCount >= 1 && installedCount <= 2;
+}
+
 export const batteryMovementSelect = {
   id: true,
   batteryId: true,
@@ -65,6 +70,7 @@ export async function installBattery(input: InstallBatteryInput, actor: AuditAct
           registrationNumber: true,
           batteryType: true,
           isActive: true,
+          status: true,
           deletedAt: true,
         },
       });
@@ -74,6 +80,9 @@ export async function installBattery(input: InstallBatteryInput, actor: AuditAct
       }
       if (!vehicle.isActive) {
         throw new AppError("Vehicle is inactive and cannot receive a battery", 409);
+      }
+      if (vehicle.status === "DEPLOYED") {
+        throw new AppError("Vehicle must be deployed in before installing a battery", 409);
       }
       if (!isSlotAllowed(vehicle.batteryType, input.slot)) {
         throw new AppError(
@@ -160,7 +169,7 @@ export async function removeBatteryMovement(
           status: true,
           startDate: true,
           battery: { select: { batteryNumber: true } },
-          vehicle: { select: { registrationNumber: true } },
+          vehicle: { select: { registrationNumber: true, status: true } },
         },
       });
 
@@ -172,6 +181,9 @@ export async function removeBatteryMovement(
           `Only an ACTIVE battery movement can be removed (current status: ${movement.status})`,
           409
         );
+      }
+      if (movement.vehicle.status === "DEPLOYED") {
+        throw new AppError("Vehicle must be deployed in before removing a battery", 409);
       }
 
       const endDate = new Date();

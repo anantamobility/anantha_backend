@@ -24,6 +24,8 @@ let secondHubId = "";
 let vehicleId = "";
 let originalVehicleBaseLocationId: string | null = null;
 let tempVehicleIds: string[] = [];
+let tempBatteryIds: string[] = [];
+let mainBatteryId = "";
 let rentalId = "";
 let rateCardId = "";
 let dueId = "";
@@ -283,6 +285,23 @@ afterAll(async () => {
   if (secondHubId) {
     await prisma.hub.deleteMany({ where: { id: secondHubId } });
   }
+  if (tempBatteryIds.length > 0) {
+    const movements = await prisma.batteryMovement.findMany({
+      where: { batteryId: { in: tempBatteryIds } },
+      select: { id: true },
+    });
+    const movementIds = movements.map((movement) => movement.id);
+    await prisma.auditLog.deleteMany({
+      where: {
+        OR: [
+          { resource: "BatteryMovement", resourceId: { in: movementIds } },
+          { resource: "Battery", resourceId: { in: tempBatteryIds } },
+        ],
+      },
+    });
+    await prisma.batteryMovement.deleteMany({ where: { id: { in: movementIds } } });
+    await prisma.battery.deleteMany({ where: { id: { in: tempBatteryIds } } });
+  }
   if (tempVehicleIds.length > 0) {
     await prisma.auditLog.deleteMany({
       where: { resource: "Vehicle", resourceId: { in: tempVehicleIds } },
@@ -301,15 +320,17 @@ afterAll(async () => {
 describe("rental dues + collections", () => {
   it("creates unassigned vehicles and rejects hub fields on create", async () => {
     const suffix = Date.now().toString(36).slice(-6).toUpperCase();
-    const registrations = [`SMKA${suffix}`, `SMKB${suffix}`];
+    const vehicles = [
+      { registrationNumber: `SMKA${suffix}`, batteryType: "SINGLE_BATTERY" },
+      { registrationNumber: `SMKB${suffix}`, batteryType: "DOUBLE_BATTERY" },
+    ];
 
-    for (const registrationNumber of registrations) {
+    for (const vehicle of vehicles) {
       const res = await request(app)
         .post("/vehicles")
         .set("authorization", `Bearer ${token}`)
         .send({
-          registrationNumber,
-          batteryType: "SINGLE_BATTERY",
+          ...vehicle,
           make: "Smoke",
           model: "EV",
         });
@@ -459,22 +480,73 @@ describe("rental dues + collections", () => {
     expect(res.status, res.text).toBe(400);
   });
 
+  it("rejects deploy-out without an installed battery and installs one", async () => {
+    const missing = await request(app)
+      .post("/deployments/deploy-out")
+      .set("authorization", `Bearer ${token}`)
+      .send({ rentalId, vehicleId, outHubId: hubId });
+    expect(missing.status, missing.text).toBe(409);
+    expect(missing.body.message).toContain("battery");
+
+    const created = await request(app)
+      .post("/batteries")
+      .set("authorization", `Bearer ${token}`)
+      .send({ batteryNumber: `SMKBAT-${Date.now()}` });
+    expect(created.status, created.text).toBe(201);
+    mainBatteryId = created.body.data.battery.id;
+    tempBatteryIds.push(mainBatteryId);
+
+    const installed = await request(app)
+      .post("/battery-movements/install")
+      .set("authorization", `Bearer ${token}`)
+      .send({ batteryId: mainBatteryId, vehicleId, slot: 1 });
+    expect(installed.status, installed.text).toBe(201);
+  });
+
   it("deploys the vehicle out manually for the rental", async () => {
     const res = await request(app)
       .post("/deployments/deploy-out")
       .set("authorization", `Bearer ${token}`)
-      .send({ rentalId, vehicleId, outHubId: hubId });
+      .send({
+        rentalId,
+        vehicleId,
+        outHubId: hubId,
+        reason: "rider onboarding",
+      });
 
     expect(res.status, res.text).toBe(201);
     expect(res.body.data.deployment.vehicleId).toBe(vehicleId);
     expect(res.body.data.deployment.outHubId).toBe(hubId);
     expect(res.body.data.deployment.status).toBe("ACTIVE");
+    expect(res.body.data.deployment.reason).toBe("rider onboarding");
 
     const vehicle = await prisma.vehicle.findUnique({
       where: { id: vehicleId },
       select: { status: true },
     });
     expect(vehicle).toEqual({ status: "DEPLOYED" });
+  });
+
+  it("blocks battery install and remove while vehicle is deployed out", async () => {
+    const movement = await prisma.batteryMovement.findFirst({
+      where: { batteryId: mainBatteryId, status: "ACTIVE" },
+      select: { id: true },
+    });
+    expect(movement).toBeTruthy();
+
+    const install = await request(app)
+      .post("/battery-movements/install")
+      .set("authorization", `Bearer ${token}`)
+      .send({ batteryId: mainBatteryId, vehicleId, slot: 1 });
+    expect(install.status, install.text).toBe(409);
+    expect(install.body.message).toContain("deployed in");
+
+    const remove = await request(app)
+      .post(`/battery-movements/${movement!.id}/remove`)
+      .set("authorization", `Bearer ${token}`)
+      .send({});
+    expect(remove.status, remove.text).toBe(409);
+    expect(remove.body.message).toContain("deployed in");
   });
 
   it("does not deploy out a vehicle that is already deployed", async () => {
@@ -726,8 +798,9 @@ describe("rental dues + collections", () => {
     const returned = await request(app)
       .post(`/deployments/${deployment!.id}/deploy-in`)
       .set("authorization", `Bearer ${token}`)
-      .send({ inHubId: secondHubId });
+      .send({ inHubId: secondHubId, reason: "hub transfer" });
     expect(returned.status, returned.text).toBe(200);
+    expect(returned.body.data.deployment.reason).toBe("hub transfer");
 
     const moved = await prisma.vehicle.findUnique({
       where: { id: vehicleId },
@@ -737,6 +810,18 @@ describe("rental dues + collections", () => {
       assignedHubId: hubId,
       baseLocationId: secondHubId,
     });
+
+    const activeBattery = await prisma.batteryMovement.findFirst({
+      where: { batteryId: mainBatteryId, status: "ACTIVE" },
+      select: { id: true },
+    });
+    expect(activeBattery, "battery was not installed").toBeTruthy();
+
+    const removedBattery = await request(app)
+      .post(`/battery-movements/${activeBattery!.id}/remove`)
+      .set("authorization", `Bearer ${token}`)
+      .send({});
+    expect(removedBattery.status, removedBattery.text).toBe(200);
 
     const res = await request(app)
       .patch(`/rentals/${rentalId}/close`)
@@ -1024,6 +1109,33 @@ describe("rental dues + collections", () => {
       where: { rentalId: rental.id },
     });
     expect(beforeDeploy).toBe(0);
+
+    const missingBattery = await request(app)
+      .post("/deployments/deploy-out")
+      .set("authorization", `Bearer ${token}`)
+      .send({
+        rentalId: rental.id,
+        vehicleId: tempVehicleIds[1],
+        outHubId: hubId,
+      });
+    expect(missingBattery.status, missingBattery.text).toBe(409);
+    expect(missingBattery.body.message).toContain("batteries");
+
+    for (const slot of [1, 2]) {
+      const created = await request(app)
+        .post("/batteries")
+        .set("authorization", `Bearer ${token}`)
+        .send({ batteryNumber: `SMKD-${slot}-${Date.now()}` });
+      expect(created.status, created.text).toBe(201);
+      const batteryId = created.body.data.battery.id;
+      tempBatteryIds.push(batteryId);
+
+      const installed = await request(app)
+        .post("/battery-movements/install")
+        .set("authorization", `Bearer ${token}`)
+        .send({ batteryId, vehicleId: tempVehicleIds[1], slot });
+      expect(installed.status, installed.text).toBe(201);
+    }
 
     const deployed = await request(app)
       .post("/deployments/deploy-out")

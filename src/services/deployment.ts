@@ -2,6 +2,7 @@ import { Prisma } from "../generated/prisma/client.js";
 import prisma from "../database/prismaClient.js";
 import { AppError } from "../utils/errors.js";
 import { logAudit, type AuditActor } from "../utils/log.js";
+import { hasRequiredBatteries } from "./batteryMovement.js";
 import type {
   DeployInInput,
   DeployOutInput,
@@ -71,6 +72,7 @@ export async function deploymentOut(input: DeployOutInput, actor: AuditActor) {
           isActive: true,
           baseLocationId: true,
           deletedAt: true,
+          batteryType: true,
         },
       });
 
@@ -113,6 +115,18 @@ export async function deploymentOut(input: DeployOutInput, actor: AuditActor) {
         throw new AppError("Vehicle already has an active assignment", 409);
       }
 
+      const installedBatteries = await tx.batteryMovement.count({
+        where: { vehicleId: vehicle.id, status: "ACTIVE" },
+      });
+      if (!hasRequiredBatteries(vehicle.batteryType, installedBatteries)) {
+        const requirement =
+          vehicle.batteryType === "SINGLE_BATTERY" ? "1 battery" : "1 or 2 batteries";
+        throw new AppError(
+          `Vehicle must have ${requirement} installed before deploy-out`,
+          409
+        );
+      }
+
       const deployment = await tx.vehicleDeployment.create({
         data: {
           vehicleId: vehicle.id,
@@ -144,6 +158,7 @@ export async function deploymentOut(input: DeployOutInput, actor: AuditActor) {
           outHubId: input.outHubId,
           startDate: deployment.startDate,
           startOdometer: deployment.startOdometer,
+          reason: deployment.reason,
         },
         summary: `${actor.userName} deployed vehicle ${vehicle.registrationNumber} out for rental ${rental.rentalNumber}.`,
         db: tx,
@@ -179,6 +194,7 @@ export async function deploymentIn(id: string, input: DeployInInput, actor: Audi
           vehicleId: true,
           startDate: true,
           status: true,
+          reason: true,
           vehicle: {
             select: { id: true, registrationNumber: true, status: true },
           },
@@ -237,6 +253,7 @@ export async function deploymentIn(id: string, input: DeployInInput, actor: Audi
           endDate,
           endOdometer: input.endOdometer ?? null,
           inHubId: input.inHubId,
+          ...(input.reason !== undefined ? { reason: input.reason } : {}),
         },
         select: deploymentSelect,
       });
@@ -255,7 +272,7 @@ export async function deploymentIn(id: string, input: DeployInInput, actor: Audi
         action: "UPDATE",
         resource: "VehicleDeployment",
         resourceId: deployment.id,
-        oldData: { status: deployment.status },
+        oldData: { status: deployment.status, reason: deployment.reason },
         newData: {
           status: "COMPLETED",
           endDate,
@@ -263,6 +280,7 @@ export async function deploymentIn(id: string, input: DeployInInput, actor: Audi
           inHubId: input.inHubId,
           baseLocationId: input.inHubId,
           vehicleStatus: returnStatus,
+          reason: updated.reason,
         },
         summary: `${actor.userName} deployed vehicle ${deployment.vehicle.registrationNumber} in to hub ${input.inHubId}.`,
         db: tx,
