@@ -64,7 +64,8 @@ function buildAddress(row: StaffImportRowInput): CreateStaffInput["address"] {
  * Check every row. Does NOT create staff or users.
  */
 export async function validateStaffImportRows(
-  rows: StaffImportRowInput[]
+  rows: StaffImportRowInput[],
+  actor: AuditActor
 ): Promise<StaffImportValidateResult> {
   const phones = rows.map((row) => row.phoneNumber.trim());
   const emails = rows
@@ -236,6 +237,8 @@ export async function validateStaffImportRows(
       );
     } else if (!roleByName.has(roleName)) {
       errors.push(`Role not found for roleName: ${roleName}`);
+    } else if (roleName === "ADMIN" && actor.userRole !== "ADMIN") {
+      errors.push("Only an administrator can assign the ADMIN role");
     }
 
     let hubId: string | null = null;
@@ -308,7 +311,7 @@ export async function importStaff(
   rows: StaffImportRowInput[],
   actor: AuditActor
 ): Promise<StaffImportCommitResult> {
-  const validated = await validateStaffImportRows(rows);
+  const validated = await validateStaffImportRows(rows, actor);
 
   const results: StaffImportCommitResult["results"] = [];
   let created = 0;
