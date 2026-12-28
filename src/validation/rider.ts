@@ -16,7 +16,7 @@ export const riderStatusSchema = z.enum([
 ]);
 
 export const rentalTypeSchema = z.enum(["B2C", "B2B"]);
-export const b2cModeSchema = z.enum(["AML_RIDER", "INDIVIDUAL_RIDER"]);
+export const b2cModeSchema = z.enum(["INDIVIDUAL_RIDER"]);
 export const b2bRiderMgmtSchema = z.enum(["CLIENT_MANAGED", "AML_MANAGED"]);
 export const documentTypeSchema = z.enum([
   "ID_PROOF",
@@ -83,7 +83,7 @@ const riderBaseShape = {
 function validateClassification(
   value: {
     rentalType?: "B2C" | "B2B" | null;
-    b2cMode?: "AML_RIDER" | "INDIVIDUAL_RIDER" | null;
+    b2cMode?: "INDIVIDUAL_RIDER" | null;
     b2bRiderMgmt?: "CLIENT_MANAGED" | "AML_MANAGED" | null;
     clientId?: string | null;
   },

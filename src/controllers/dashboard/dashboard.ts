@@ -101,7 +101,7 @@ export const getRentalStatus = async (_req: Request, res: Response) => {
 
   const result = {
     b2b: { total: 0, amlManaged: 0, clientManaged: 0 },
-    b2c: { total: 0, amlRider: 0, individualRider: 0 },
+    b2c: { total: 0, individualRider: 0 },
   };
 
   for (const row of rows) {
@@ -114,7 +114,6 @@ export const getRentalStatus = async (_req: Request, res: Response) => {
       }
     } else {
       result.b2c.total += count;
-      if (row.b2cMode === "AML_RIDER") result.b2c.amlRider += count;
       if (row.b2cMode === "INDIVIDUAL_RIDER") {
         result.b2c.individualRider += count;
       }

@@ -3,7 +3,7 @@ import { paginationQuerySchema, searchQuerySchema } from "./common.js";
 import { rentalDepositSchema } from "./deposit.js";
 
 export const rentalTypeSchema = z.enum(["B2C", "B2B"]);
-export const b2cModeSchema = z.enum(["AML_RIDER", "INDIVIDUAL_RIDER"]);
+export const b2cModeSchema = z.enum(["INDIVIDUAL_RIDER"]);
 export const b2bRiderMgmtSchema = z.enum(["CLIENT_MANAGED", "AML_MANAGED"]);
 export const collectionPeriodSchema = z.enum([
   "WEEKLY",
@@ -60,7 +60,7 @@ export const createRentalBaseSchema = z
   .strict();
 
 export function validateRentalClassification(
-  value: { rentalType: "B2C" | "B2B"; b2cMode?: "AML_RIDER" | "INDIVIDUAL_RIDER" | null; b2bRiderMgmt?: "CLIENT_MANAGED" | "AML_MANAGED" | null; clientId?: string | null; riderId?: string | null; },
+  value: { rentalType: "B2C" | "B2B"; b2cMode?: "INDIVIDUAL_RIDER" | null; b2bRiderMgmt?: "CLIENT_MANAGED" | "AML_MANAGED" | null; clientId?: string | null; riderId?: string | null; },
   ctx: z.RefinementCtx
 ) {
   if (value.rentalType === "B2C") {

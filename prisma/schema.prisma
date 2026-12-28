@@ -31,7 +31,6 @@ enum RentalType {
 }
 
 enum B2CMode {
-  AML_RIDER
   INDIVIDUAL_RIDER
 }
 

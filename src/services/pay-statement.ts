@@ -8,7 +8,7 @@ import {
   periodStartFor,
   toDecimal,
 } from "./rental-schedule.js";
-import { assertB2CRider, recordLedgerEntry } from "./ledger.js";
+import { assertB2BAmLRider, recordLedgerEntry } from "./ledger.js";
 import {
   getDepositBalanceByDeposit,
   recordDepositLedgerEntry,
@@ -118,7 +118,7 @@ function payStatementLineTypeForEntry(
 export async function generatePayStatement(input: GeneratePayStatementInput, actor: AuditActor) {
   try {
     return await prisma.$transaction(async (tx) => {
-      const rider = await assertB2CRider(tx, input.riderId);
+      const rider = await assertB2BAmLRider(tx, input.riderId);
       await tx.$queryRaw`SELECT id FROM riders WHERE id = ${rider.id} FOR UPDATE`;
 
       const rental = await tx.rental.findUnique({
@@ -134,6 +134,7 @@ export async function generatePayStatement(input: GeneratePayStatementInput, act
           dailyRate: true,
           weeklyRate: true,
           monthlyRate: true,
+          b2bRiderMgmt: true,
         },
       });
       if (!rental) {
@@ -142,9 +143,9 @@ export async function generatePayStatement(input: GeneratePayStatementInput, act
       if (rental.riderId !== rider.id) {
         throw new AppError("Rental does not belong to this rider", 409);
       }
-      if (rental.rentalType !== "B2C") {
+      if (rental.rentalType !== "B2B" || rental.b2bRiderMgmt !== "AML_MANAGED") {
         throw new AppError(
-          "Pay statements are only generated for B2C rentals",
+          "Pay statements are only generated for B2B AML-managed rentals",
           409
         );
       }

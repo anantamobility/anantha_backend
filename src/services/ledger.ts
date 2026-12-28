@@ -31,7 +31,7 @@ export const ledgerEntryDetailSelect = {
   },
 } as const;
 
-export async function assertB2CRider(tx: Tx, riderId: string) {
+export async function assertB2BAmLRider(tx: Tx, riderId: string) {
   const rider = await tx.rider.findUnique({
     where: { id: riderId },
     select: {
@@ -39,16 +39,19 @@ export async function assertB2CRider(tx: Tx, riderId: string) {
       riderCode: true,
       fullName: true,
       rentalType: true,
+      b2bRiderMgmt: true,
       deletedAt: true,
-      b2cMode: true
-    }, 
+    },
   });
 
   if (!rider || rider.deletedAt) {
     throw new AppError("Rider not found", 404);
   }
-  if (rider.rentalType !== "B2C" || rider.b2cMode !== "AML_RIDER") {
-    throw new AppError("Rider ledger entries are only for B2C AML riders", 409);
+  if (rider.rentalType !== "B2B" || rider.b2bRiderMgmt !== "AML_MANAGED") {
+    throw new AppError(
+      "Rider ledger entries are only for B2B AML-managed riders",
+      409
+    );
   }
 
   return rider;
@@ -62,16 +65,21 @@ export async function assertRentalBelongsToRider(tx: Tx, rentalId: string, rider
       rentalNumber: true,
       rentalType: true,
       riderId: true,
-      b2cMode: true
+      b2bRiderMgmt: true,
     },
   });
 
   if (!rental) {
     throw new AppError("Rental not found", 404);
   }
-  if (rental.rentalType !== "B2C" || rental.riderId !== riderId || rental.b2cMode !== "AML_RIDER") {
+  if (
+    rental.rentalType !== "B2B" ||
+    rental.riderId !== riderId ||
+    rental.b2bRiderMgmt !== "AML_MANAGED"
+  ) {
     throw new AppError(
-      "Rental is not an AML rider rental for this rider", 409
+      "Rental is not a B2B AML-managed rental for this rider",
+      409
     );
   }
 
@@ -94,7 +102,7 @@ export type RecordLedgerEntryInput = {
 /**
  * The single writer for ledger entries. Called by business flows inside their
  * own transaction. Never exposed as a route.
- * the only case where rider ledger entry happens is when rider is b2c aml rider
+ * the only case where rider ledger entry happens is when rider is a B2B AML-managed rider
  */
 export async function recordLedgerEntry(
   tx: Tx,
@@ -108,7 +116,7 @@ export async function recordLedgerEntry(
     throw new AppError("Ledger entry needs a rental or a rider party", 400);
   }
   if (input.riderId) {
-    await assertB2CRider(tx, input.riderId);
+    await assertB2BAmLRider(tx, input.riderId);
     if (input.rentalId) {
       await assertRentalBelongsToRider(tx, input.rentalId, input.riderId);
     }

@@ -4,9 +4,9 @@
 //
 //   npm run test:smoke
 //
-// Needs: migrations applied and seeded (npm run seed). Uses the same fixtures
-// as the old curl script: an ACTIVE B2C rider, an active hub, and
-// one IDLE vehicle. Nothing else may hold the vehicle while it runs.
+// Needs: migrations applied and seeded (npm run seed). Uses an ACTIVE B2B
+// AML-managed rider, an active hub, and one IDLE vehicle. Nothing else may
+// hold the vehicle while it runs.
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import app from "../app.js";
@@ -17,7 +17,7 @@ const PHONE = process.env.PHONE ?? "1234567890";
 const PASSWORD = process.env.PASSWORD ?? "supersecret123";
 
 let token = "";
-let rider: { id: string; b2cMode: string | null };
+let rider: { id: string; clientId: string | null };
 let originalRiderDeposit = new Prisma.Decimal(0);
 let hubId = "";
 let secondHubId = "";
@@ -51,13 +51,14 @@ beforeAll(async () => {
   const found = await prisma.rider.findFirst({
     where: {
       user: { status: "ACTIVE" },
-      rentalType: "B2C",
-      b2cMode: "AML_RIDER",
+      rentalType: "B2B",
+      b2bRiderMgmt: "AML_MANAGED",
       deletedAt: null,
     },
-    select: { id: true, b2cMode: true, securityDepositAmount: true },
+    select: { id: true, clientId: true, securityDepositAmount: true },
   });
-  expect(found, "no ACTIVE B2C AML_RIDER in the DB").toBeTruthy();
+  expect(found, "no ACTIVE B2B AML_MANAGED rider in the DB").toBeTruthy();
+  expect(found!.clientId, "B2B AML_MANAGED rider has no client").toBeTruthy();
   rider = found!;
   // Rental create copies the rider's security deposit; park a known value
   // here and restore it in afterAll.
@@ -104,7 +105,7 @@ beforeAll(async () => {
     .send({
       name: "Smoke weekly",
       batteryType: "SINGLE_BATTERY",
-      rentalType: "B2C",
+      rentalType: "B2B",
       collectionPeriod: "WEEKLY",
       dailyRate: "200",
       weeklyRate: "1200",
@@ -421,8 +422,9 @@ describe("rental dues + collections", () => {
       .post("/rentals")
       .set("authorization", `Bearer ${token}`)
       .send({
-        rentalType: "B2C",
-        b2cMode: rider.b2cMode,
+        rentalType: "B2B",
+        b2bRiderMgmt: "AML_MANAGED",
+        clientId: rider.clientId,
         riderId: rider.id,
         hubId,
         startDate: dateOnly(-30),
@@ -663,7 +665,7 @@ describe("rental dues + collections", () => {
     expect(money(res.body.data.outstandingBefore)).toBe("4400.00");
     expect(money(res.body.data.outstandingAfter)).toBe("3900.00");
     expect(res.body.data.collection.purpose).toBe("RENT");
-    expect(res.body.data.collection.payerType).toBe("RIDER");
+    expect(res.body.data.collection.payerType).toBe("CLIENT");
     // The first unpaid period ended weeks ago, so the due reads OVERDUE.
     expect(res.body.data.collection.rentalDue.status).toBe("OVERDUE");
   });
@@ -999,13 +1001,55 @@ describe("rental dues + collections", () => {
     );
   });
 
+  it("rejects a pay statement for a B2C rental", async () => {
+    const b2cRider = await prisma.rider.findUniqueOrThrow({
+      where: { riderCode: "R-TEST-B2C" },
+      select: { id: true },
+    });
+    const b2cRateCard = await prisma.rateCard.findUniqueOrThrow({
+      where: { code: "RC-TEST-B2C" },
+      select: { id: true },
+    });
+
+    const created = await request(app)
+      .post("/rentals")
+      .set("authorization", `Bearer ${token}`)
+      .send({
+        rentalType: "B2C",
+        b2cMode: "INDIVIDUAL_RIDER",
+        riderId: b2cRider.id,
+        hubId,
+        startDate: dateOnly(0),
+        rateCardId: b2cRateCard.id,
+        deposit: { amount: "5000", paymentMethod: "CASH" },
+      });
+    expect(created.status, created.text).toBe(201);
+    const b2cRentalId = created.body.data.rental.id as string;
+    extraRentalIds.push(b2cRentalId);
+
+    const res = await request(app)
+      .post("/pay-statements/generate")
+      .set("authorization", `Bearer ${token}`)
+      .set("idempotency-key", `smoke-ps-b2c-${b2cRentalId}`)
+      .send({
+        riderId: b2cRider.id,
+        rentalId: b2cRentalId,
+        periodStart: dateOnly(-7),
+        grossCredits: "1000",
+      });
+
+    expect(res.status, res.text).toBe(409);
+    expect(res.body.message).toContain("B2B AML-managed");
+  });
+
   it("rejects a deposit shortfall on direct rental create", async () => {
     const res = await request(app)
       .post("/rentals")
       .set("authorization", `Bearer ${token}`)
       .send({
-        rentalType: "B2C",
-        b2cMode: rider.b2cMode,
+        rentalType: "B2B",
+        b2bRiderMgmt: "AML_MANAGED",
+        clientId: rider.clientId,
         riderId: rider.id,
         hubId,
         startDate: dateOnly(0),
@@ -1022,8 +1066,9 @@ describe("rental dues + collections", () => {
       .post("/approvals/rental-deposit-shortfall")
       .set("authorization", `Bearer ${supervisorToken}`)
       .send({
-        rentalType: "B2C",
-        b2cMode: rider.b2cMode,
+        rentalType: "B2B",
+        b2bRiderMgmt: "AML_MANAGED",
+        clientId: rider.clientId,
         riderId: rider.id,
         hubId,
         startDate: dateOnly(0),
@@ -1041,8 +1086,9 @@ describe("rental dues + collections", () => {
       .post("/approvals/rental-deposit-shortfall")
       .set("authorization", `Bearer ${supervisorToken}`)
       .send({
-        rentalType: "B2C",
-        b2cMode: rider.b2cMode,
+        rentalType: "B2B",
+        b2bRiderMgmt: "AML_MANAGED",
+        clientId: rider.clientId,
         riderId: rider.id,
         hubId,
         startDate: dateOnly(0),
@@ -1170,8 +1216,9 @@ describe("rental dues + collections", () => {
       .post("/approvals/rental-deposit-shortfall")
       .set("authorization", `Bearer ${supervisorToken}`)
       .send({
-        rentalType: "B2C",
-        b2cMode: rider.b2cMode,
+        rentalType: "B2B",
+        b2bRiderMgmt: "AML_MANAGED",
+        clientId: rider.clientId,
         riderId: rider.id,
         hubId,
         startDate: dateOnly(0),
@@ -1203,8 +1250,9 @@ describe("rental dues + collections", () => {
       .post("/approvals/rental-deposit-shortfall")
       .set("authorization", `Bearer ${token}`)
       .send({
-        rentalType: "B2C",
-        b2cMode: rider.b2cMode,
+        rentalType: "B2B",
+        b2bRiderMgmt: "AML_MANAGED",
+        clientId: rider.clientId,
         riderId: rider.id,
         hubId,
         startDate: dateOnly(0),
@@ -1344,8 +1392,9 @@ describe("rental dues + collections", () => {
       .post("/rentals")
       .set("authorization", `Bearer ${token}`)
       .send({
-        rentalType: "B2C",
-        b2cMode: rider.b2cMode,
+        rentalType: "B2B",
+        b2bRiderMgmt: "AML_MANAGED",
+        clientId: rider.clientId,
         riderId: rider.id,
         hubId,
         startDate: dateOnly(0),

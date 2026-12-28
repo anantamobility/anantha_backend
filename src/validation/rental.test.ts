@@ -125,3 +125,11 @@ describe("collectionPeriodSchema", () => {
     );
   });
 });
+
+describe("createRentalSchema b2cMode", () => {
+  it("rejects the removed B2C AML_RIDER mode", () => {
+    const result = createRentalSchema.safeParse({ ...b2c, b2cMode: "AML_RIDER" });
+    expect(result.success).toBe(false);
+    expect(issuePaths(result)).toContain("b2cMode");
+  });
+});

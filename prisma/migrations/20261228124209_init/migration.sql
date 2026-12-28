@@ -1,6 +1,3 @@
--- CreateSchema
-CREATE SCHEMA IF NOT EXISTS "public";
-
 -- CreateEnum
 CREATE TYPE "AccountStatus" AS ENUM ('ONBOARDING', 'ACTIVE', 'SUSPENDED', 'INACTIVE', 'TERMINATED');
 
@@ -11,7 +8,7 @@ CREATE TYPE "Gender" AS ENUM ('MALE', 'FEMALE', 'OTHER', 'PREFER_NOT_TO_SAY');
 CREATE TYPE "RentalType" AS ENUM ('B2C', 'B2B');
 
 -- CreateEnum
-CREATE TYPE "B2CMode" AS ENUM ('AML_RIDER', 'INDIVIDUAL_RIDER');
+CREATE TYPE "B2CMode" AS ENUM ('INDIVIDUAL_RIDER');
 
 -- CreateEnum
 CREATE TYPE "B2BRiderMgmt" AS ENUM ('CLIENT_MANAGED', 'AML_MANAGED');
@@ -20,7 +17,7 @@ CREATE TYPE "B2BRiderMgmt" AS ENUM ('CLIENT_MANAGED', 'AML_MANAGED');
 CREATE TYPE "BillingFrequency" AS ENUM ('WEEKLY', 'MONTHLY');
 
 -- CreateEnum
-CREATE TYPE "CollectionPeriod" AS ENUM ('WEEKLY', 'MONTHLY');
+CREATE TYPE "CollectionPeriod" AS ENUM ('WEEKLY', 'FIFTEEN_DAYS', 'MONTHLY');
 
 -- CreateEnum
 CREATE TYPE "RentalDueStatus" AS ENUM ('PENDING', 'PARTIALLY_PAID', 'PAID', 'OVERDUE');
@@ -44,7 +41,7 @@ CREATE TYPE "EmploymentType" AS ENUM ('INTERN', 'TRAINEE', 'FULL_TIME', 'PART_TI
 CREATE TYPE "WorkMode" AS ENUM ('REMOTE', 'ONSITE', 'HYBRID');
 
 -- CreateEnum
-CREATE TYPE "DepositStatus" AS ENUM ('REQUIRED', 'PENDING_RECEIPT', 'PARTIALLY_RECEIVED', 'RECEIVED', 'PARTIALLY_REFUNDED', 'REFUNDED', 'FORFEITED', 'CLOSED');
+CREATE TYPE "DepositStatus" AS ENUM ('PENDING', 'PARTIALLY_RECEIVED', 'RECEIVED', 'PARTIALLY_REFUNDED', 'REFUNDED');
 
 -- CreateEnum
 CREATE TYPE "DepositEntryType" AS ENUM ('RECEIPT', 'REFUND', 'DEDUCTION', 'FORFEIT', 'REVERSAL');
@@ -66,6 +63,12 @@ CREATE TYPE "CollectionPurpose" AS ENUM ('RENT', 'DEPOSIT');
 
 -- CreateEnum
 CREATE TYPE "PaymentMethod" AS ENUM ('CASH', 'UPI', 'CARD', 'BANK_TRANSFER', 'CHEQUE', 'OTHER');
+
+-- CreateEnum
+CREATE TYPE "ApprovalStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
+
+-- CreateEnum
+CREATE TYPE "ApprovalType" AS ENUM ('RENTAL_DEPOSIT_SHORTFALL');
 
 -- CreateEnum
 CREATE TYPE "PayStatementStatus" AS ENUM ('DRAFT', 'PENDING_APPROVAL', 'PAYABLE', 'APPROVED', 'PAID', 'FAILED', 'RECONCILED', 'REVERSED');
@@ -246,9 +249,6 @@ CREATE TABLE "vehicles" (
     "nominalRange" INTEGER,
     "chargingOptions" TEXT,
     "chargerProvided" BOOLEAN,
-    "batteryNumber" TEXT,
-    "batteryModelNumber" TEXT,
-    "batteryBrand" TEXT,
     "registrationType" TEXT,
     "ownershipType" TEXT,
     "dateOfPurchase" TIMESTAMPTZ(3),
@@ -406,13 +406,44 @@ CREATE TABLE "vehicle_deployments" (
 );
 
 -- CreateTable
+CREATE TABLE "batteries" (
+    "id" TEXT NOT NULL,
+    "batteryNumber" TEXT NOT NULL,
+    "modelNumber" TEXT,
+    "brand" TEXT,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT "batteries_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "battery_movements" (
+    "id" TEXT NOT NULL,
+    "batteryId" TEXT NOT NULL,
+    "vehicleId" TEXT NOT NULL,
+    "slot" INTEGER NOT NULL,
+    "status" "AssignmentStatus" NOT NULL DEFAULT 'ACTIVE',
+    "startDate" TIMESTAMPTZ(3) NOT NULL,
+    "endDate" TIMESTAMPTZ(3),
+    "installedById" TEXT,
+    "removedById" TEXT,
+    "notes" TEXT,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT "battery_movements_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "deposits" (
     "id" TEXT NOT NULL,
-    "riderId" TEXT NOT NULL,
+    "rentalId" TEXT NOT NULL,
     "amountRequired" DECIMAL(14,2) NOT NULL,
     "nonRefundableAmount" DECIMAL(14,2) NOT NULL,
     "refundableAmount" DECIMAL(14,2) NOT NULL,
-    "status" "DepositStatus" NOT NULL DEFAULT 'REQUIRED',
+    "status" "DepositStatus" NOT NULL DEFAULT 'PENDING',
     "dueDate" TIMESTAMPTZ(3),
     "notes" TEXT,
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -437,6 +468,24 @@ CREATE TABLE "deposit_ledger_entries" (
     "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "deposit_ledger_entries_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "approval_requests" (
+    "id" TEXT NOT NULL,
+    "type" "ApprovalType" NOT NULL,
+    "status" "ApprovalStatus" NOT NULL DEFAULT 'PENDING',
+    "payload" JSONB NOT NULL,
+    "requestedById" TEXT NOT NULL,
+    "requestedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "decidedById" TEXT,
+    "decidedAt" TIMESTAMPTZ(3),
+    "decisionNote" TEXT,
+    "rentalId" TEXT,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT "approval_requests_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -946,7 +995,16 @@ CREATE INDEX "vehicle_deployments_outHubId_idx" ON "vehicle_deployments"("outHub
 CREATE INDEX "vehicle_deployments_inHubId_idx" ON "vehicle_deployments"("inHubId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "deposits_riderId_key" ON "deposits"("riderId");
+CREATE UNIQUE INDEX "batteries_batteryNumber_key" ON "batteries"("batteryNumber");
+
+-- CreateIndex
+CREATE INDEX "battery_movements_batteryId_status_idx" ON "battery_movements"("batteryId", "status");
+
+-- CreateIndex
+CREATE INDEX "battery_movements_vehicleId_slot_status_idx" ON "battery_movements"("vehicleId", "slot", "status");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "deposits_rentalId_key" ON "deposits"("rentalId");
 
 -- CreateIndex
 CREATE INDEX "deposits_status_idx" ON "deposits"("status");
@@ -959,6 +1017,18 @@ CREATE INDEX "deposit_ledger_entries_depositId_createdAt_idx" ON "deposit_ledger
 
 -- CreateIndex
 CREATE INDEX "deposit_ledger_entries_collectionId_idx" ON "deposit_ledger_entries"("collectionId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "approval_requests_rentalId_key" ON "approval_requests"("rentalId");
+
+-- CreateIndex
+CREATE INDEX "approval_requests_status_type_idx" ON "approval_requests"("status", "type");
+
+-- CreateIndex
+CREATE INDEX "approval_requests_requestedById_idx" ON "approval_requests"("requestedById");
+
+-- CreateIndex
+CREATE INDEX "approval_requests_decidedById_idx" ON "approval_requests"("decidedById");
 
 -- CreateIndex
 CREATE INDEX "collections_clientId_receivedAt_idx" ON "collections"("clientId", "receivedAt");
@@ -1225,7 +1295,19 @@ ALTER TABLE "vehicle_deployments" ADD CONSTRAINT "vehicle_deployments_assignedBy
 ALTER TABLE "vehicle_deployments" ADD CONSTRAINT "vehicle_deployments_replacementForId_fkey" FOREIGN KEY ("replacementForId") REFERENCES "vehicle_deployments"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "deposits" ADD CONSTRAINT "deposits_riderId_fkey" FOREIGN KEY ("riderId") REFERENCES "riders"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "battery_movements" ADD CONSTRAINT "battery_movements_batteryId_fkey" FOREIGN KEY ("batteryId") REFERENCES "batteries"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "battery_movements" ADD CONSTRAINT "battery_movements_vehicleId_fkey" FOREIGN KEY ("vehicleId") REFERENCES "vehicles"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "battery_movements" ADD CONSTRAINT "battery_movements_installedById_fkey" FOREIGN KEY ("installedById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "battery_movements" ADD CONSTRAINT "battery_movements_removedById_fkey" FOREIGN KEY ("removedById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "deposits" ADD CONSTRAINT "deposits_rentalId_fkey" FOREIGN KEY ("rentalId") REFERENCES "rentals"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "deposit_ledger_entries" ADD CONSTRAINT "deposit_ledger_entries_depositId_fkey" FOREIGN KEY ("depositId") REFERENCES "deposits"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -1241,6 +1323,15 @@ ALTER TABLE "deposit_ledger_entries" ADD CONSTRAINT "deposit_ledger_entries_payS
 
 -- AddForeignKey
 ALTER TABLE "deposit_ledger_entries" ADD CONSTRAINT "deposit_ledger_entries_reversesEntryId_fkey" FOREIGN KEY ("reversesEntryId") REFERENCES "deposit_ledger_entries"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "approval_requests" ADD CONSTRAINT "approval_requests_requestedById_fkey" FOREIGN KEY ("requestedById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "approval_requests" ADD CONSTRAINT "approval_requests_decidedById_fkey" FOREIGN KEY ("decidedById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "approval_requests" ADD CONSTRAINT "approval_requests_rentalId_fkey" FOREIGN KEY ("rentalId") REFERENCES "rentals"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "collections" ADD CONSTRAINT "collections_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "clients"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
