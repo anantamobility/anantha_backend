@@ -49,6 +49,7 @@ enum BillingFrequency {
 // Collection period is intentionally separate from BillingFrequency.
 enum CollectionPeriod {
   WEEKLY
+  FIFTEEN_DAYS
   MONTHLY
 }
 

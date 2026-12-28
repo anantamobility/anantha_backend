@@ -7,6 +7,7 @@ export const b2cModeSchema = z.enum(["AML_RIDER", "INDIVIDUAL_RIDER"]);
 export const b2bRiderMgmtSchema = z.enum(["CLIENT_MANAGED", "AML_MANAGED"]);
 export const collectionPeriodSchema = z.enum([
   "WEEKLY",
+  "FIFTEEN_DAYS",
   "MONTHLY",
 ]);
 export const rentalStatusSchema = z.enum([

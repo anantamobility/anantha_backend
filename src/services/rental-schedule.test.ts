@@ -63,6 +63,19 @@ describe("buildDuePeriods", () => {
     ]);
   });
 
+  it("tiles 15-day periods from the rental start", () => {
+    const periods = buildDuePeriods({
+      startDate: START,
+      period: "FIFTEEN_DAYS",
+      throughDate: d("2026-12-01T00:00:00Z"),
+    });
+
+    expect(spans(periods)).toEqual([
+      "2026-11-01T00:00:00.000Z..2026-11-16T00:00:00.000Z",
+      "2026-11-16T00:00:00.000Z..2026-12-01T00:00:00.000Z",
+    ]);
+  });
+
   it("appends the partial period only when includePartial is set", () => {
     const full = buildDuePeriods({
       startDate: START,
@@ -116,6 +129,12 @@ describe("periodStartFor", () => {
       periodStartFor(d("2026-01-31T00:00:00Z"), "MONTHLY", 2).toISOString()
     ).toBe("2026-03-31T00:00:00.000Z");
   });
+
+  it("steps 15-day starts in 15-day intervals", () => {
+    expect(
+      periodStartFor(d("2026-11-01T00:00:00Z"), "FIFTEEN_DAYS", 2).toISOString()
+    ).toBe("2026-12-01T00:00:00.000Z");
+  });
 });
 
 describe("daysInPeriod", () => {
@@ -162,6 +181,17 @@ describe("calculateDueAmount", () => {
     });
 
     expect(amount.toFixed(2)).toBe("1400.00");
+  });
+
+  it("charges 15 times the daily rate for a full 15-day period", () => {
+    const amount = calculateDueAmount({
+      period: "FIFTEEN_DAYS",
+      periodStart: d("2026-11-01T00:00:00Z"),
+      periodEnd: d("2026-11-16T00:00:00Z"),
+      rates: { ...rates, dailyRate: "210" },
+    });
+
+    expect(amount.toFixed(2)).toBe("3150.00");
   });
 
   it("charges the monthly rate only for a full calendar month", () => {

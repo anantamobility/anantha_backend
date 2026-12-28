@@ -9,6 +9,7 @@ import type {
   CreateCollectionInput,
   ListCollectionsQuery,
 } from "../validation/collection.js";
+import type { CollectionPeriod } from "../validation/rental.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -91,7 +92,7 @@ async function assertCollectibleDue(tx: Tx, rentalDueId: string) {
 
 async function applyCollectionToDue(
   tx: Tx,
-  due: { id: string; amountCollected: Prisma.Decimal; outstandingAmount: Prisma.Decimal; billedThrough: Date; waivers: Prisma.JsonValue; rental: { startDate: Date; collectionPeriod: "WEEKLY" | "MONTHLY"; dailyRate: Prisma.Decimal | null; weeklyRate: Prisma.Decimal | null; monthlyRate: Prisma.Decimal | null; }; },
+  due: { id: string; amountCollected: Prisma.Decimal; outstandingAmount: Prisma.Decimal; billedThrough: Date; waivers: Prisma.JsonValue; rental: { startDate: Date; collectionPeriod: CollectionPeriod; dailyRate: Prisma.Decimal | null; weeklyRate: Prisma.Decimal | null; monthlyRate: Prisma.Decimal | null; }; },
   amount: Prisma.Decimal
 ) {
   const outstanding = toDecimal(due.outstandingAmount);

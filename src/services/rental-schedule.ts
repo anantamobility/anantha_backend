@@ -33,6 +33,7 @@ export function periodStartFor(
   index: number
 ): Date {
   if (period === "WEEKLY") return addDaysUtc(rentalStartDate, index * 7);
+  if (period === "FIFTEEN_DAYS") return addDaysUtc(rentalStartDate, index * 15);
   return addMonthsUtc(rentalStartDate, index);
 }
 
@@ -220,6 +221,7 @@ export type RentalRateFields = {
  *
  * Convention:
  * - WEEKLY uses weeklyRate for a full 7-day period.
+ * - FIFTEEN_DAYS uses dailyRate for a full 15-day period.
  * - MONTHLY uses monthlyRate for a full calendar-month period.
  * - Anything else falls back to dailyRate * number of days in the period.
  *

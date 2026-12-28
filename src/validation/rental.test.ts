@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createRentalSchema } from "./rental.js";
+import {
+  collectionPeriodSchema as rateCardCollectionPeriodSchema,
+} from "./ratecard.js";
+import { collectionPeriodSchema, createRentalSchema } from "./rental.js";
 
 const CLIENT = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 const RIDER = "9b2f0c8a-1d34-4e56-8f90-123456789abc";
@@ -111,5 +114,14 @@ describe("createRentalSchema deposit", () => {
     expect(
       createRentalSchema.safeParse({ ...b2c, vehicleId: VEHICLE }).success
     ).toBe(false);
+  });
+});
+
+describe("collectionPeriodSchema", () => {
+  it("accepts FIFTEEN_DAYS on rentals and rate cards", () => {
+    expect(collectionPeriodSchema.parse("FIFTEEN_DAYS")).toBe("FIFTEEN_DAYS");
+    expect(rateCardCollectionPeriodSchema.parse("FIFTEEN_DAYS")).toBe(
+      "FIFTEEN_DAYS"
+    );
   });
 });

@@ -3,7 +3,7 @@ import { paginationQuerySchema, searchQuerySchema } from "./common.js";
 import { batteryTypeSchema } from "./vehicle.js";
 
 export const rentalTypeSchema = z.enum(["B2C", "B2B"]);
-export const collectionPeriodSchema = z.enum(["WEEKLY", "MONTHLY"]);
+export const collectionPeriodSchema = z.enum(["WEEKLY", "FIFTEEN_DAYS", "MONTHLY"]);
 
 const rateCardCodeSchema = z
   .string()
