@@ -12,6 +12,15 @@ export { getRolePermissionBuckets };
 export type { RoleName };
 
 async function main() {
+  const adminEmail = process.env.ADMIN_EMAIL?.trim();
+  const adminPhone = process.env.ADMIN_PHONE?.trim();
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (!adminEmail || !adminPhone || !adminPassword) {
+    throw new Error(
+      'ADMIN_EMAIL, ADMIN_PHONE and ADMIN_PASSWORD are required'
+    );
+  }
+
   console.log('Starting Seed...');
 
   // --------------------------------------------------------
@@ -110,47 +119,39 @@ async function main() {
   }
 
   // --------------------------------------------------------
-  // 3. CREATE ADMIN USER
+  // 3. UPSERT ADMIN USER
   // --------------------------------------------------------
   console.log('... Seeding Admin');
 
-  const adminEmail = 'admin@anantha.com';
-  const adminPhone = '1234567890';
-  const hashedPassword = await bcrypt.hash(
-    'supersecret123',
-    10
-  );
-
-  // Fetch the ADMIN role.
-  const adminRoleRef = await prisma.role.findUnique({
+  const adminRole = await prisma.role.findUnique({
     where: { name: 'ADMIN' },
   });
 
-  if (!adminRoleRef) {
+  if (!adminRole) {
     throw new Error('Admin role creation failed');
   }
 
-  // Create the admin if missing, or ensure the existing
-  // admin account is associated with the ADMIN role.
+  const adminPasswordHash = await bcrypt.hash(adminPassword, 10);
   const admin = await prisma.user.upsert({
     where: { email: adminEmail },
     update: {
+      phoneNumber: adminPhone,
+      passwordHash: adminPasswordHash,
       role: {
-        connect: { id: adminRoleRef.id },
+        connect: { id: adminRole.id },
       },
     },
     create: {
       phoneNumber: adminPhone,
       email: adminEmail,
-      passwordHash: hashedPassword,
+      passwordHash: adminPasswordHash,
       status: 'ACTIVE',
       role: {
-        connect: { id: adminRoleRef.id },
+        connect: { id: adminRole.id },
       },
     },
   });
 
-  // A user has no name of its own; the staff profile holds it.
   await prisma.staff.upsert({
     where: { userId: admin.id },
     update: { fullName: 'IT-ADMIN', deletedAt: null },
@@ -163,7 +164,7 @@ async function main() {
   });
 
   console.log('Seeding Complete!');
-  console.log(`Login: ${adminPhone} / supersecret123`);
+  console.log(`Admin: ${adminEmail} / ${adminPhone}`);
 }
 
 // Only run the seed when this file is executed directly, never on import.

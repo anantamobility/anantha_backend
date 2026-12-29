@@ -7,7 +7,17 @@
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import bcrypt from "bcryptjs";
+import envConfig from "../config/env.js";
 import prisma from "./prismaClient.js";
+
+function isLocalDatabase(url: string) {
+  try {
+    const hostname = new URL(url).hostname;
+    return ["localhost", "127.0.0.1", "::1"].includes(hostname);
+  } catch {
+    return false;
+  }
+}
 
 async function upsertUser(phoneNumber: string, email: string, roleId: string) {
   return prisma.user.upsert({
@@ -25,6 +35,12 @@ async function upsertUser(phoneNumber: string, email: string, roleId: string) {
 }
 
 async function main() {
+  if (!isLocalDatabase(envConfig.databaseUrl)) {
+    throw new Error(
+      "seed:test only runs against a local PostgreSQL database (localhost/127.0.0.1)"
+    );
+  }
+
   console.log("Starting test seed...");
 
   const riderRole = await prisma.role.findUnique({ where: { name: "RIDER" } });
