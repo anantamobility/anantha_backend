@@ -160,7 +160,11 @@ export async function listClients(query: ListClientsQuery) {
 export async function getClientById(id: string) {
   const client = await prisma.client.findUnique({
     where: { id },
-    select: { ...clientDetailSelect, deletedAt: true },
+    select: {
+      ...clientDetailSelect,
+      contracts: { select: clientContractSelect, orderBy: { startDate: "desc" } },
+      deletedAt: true,
+    },
   });
 
   if (!client || client.deletedAt) {

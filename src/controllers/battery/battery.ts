@@ -2,7 +2,9 @@ import type { Request, Response } from "express";
 import { success } from "../../utils/http.js";
 import { getAuditActor } from "../../utils/log.js";
 import * as batteryService from "../../services/battery.js";
+import * as batteryImportService from "../../services/batteryImport.js";
 import * as batteryMovementService from "../../services/batteryMovement.js";
+import type { BatteryImportBody } from "../../validation/batteryImport.js";
 import type {
   CreateBatteryInput,
   InstallBatteryInput,
@@ -16,6 +18,28 @@ export const createBattery = async (req: Request, res: Response) => {
     getAuditActor(req)
   );
   return success(res, { battery }, 201);
+};
+
+export const validateBatteryImport = async (req: Request, res: Response) => {
+  const body = req.body as BatteryImportBody;
+  const result = await batteryImportService.validateBatteryImportRows(body.rows);
+  return success(res, {
+    summary: result.summary,
+    results: result.results.map(({ rowIndex, ok, errors }) => ({
+      rowIndex,
+      ok,
+      errors,
+    })),
+  });
+};
+
+export const importBatteries = async (req: Request, res: Response) => {
+  const body = req.body as BatteryImportBody;
+  const result = await batteryImportService.importBatteries(
+    body.rows,
+    getAuditActor(req)
+  );
+  return success(res, result);
 };
 
 export const getBatteries = async (_req: Request, res: Response) => {

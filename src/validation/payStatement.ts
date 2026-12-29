@@ -107,7 +107,6 @@ export const payStatementPaymentSchema = z
     paymentMethod: paymentMethodSchema,
     referenceNumber: z.string().trim().min(1).max(200).nullable().optional(),
     paidAt: z.coerce.date().optional(),
-    notes: z.string().trim().min(1).max(2000).nullable().optional(),
   })
   .strict();
 

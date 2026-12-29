@@ -7,11 +7,14 @@ import {
   createBatterySchema,
   updateBatterySchema,
 } from "../validation/battery.js";
+import { batteryImportBodySchema } from "../validation/batteryImport.js";
 import {
   createBattery,
   getBatteries,
   getBatteryMovements,
+  importBatteries,
   updateBattery,
+  validateBatteryImport,
 } from "../controllers/battery/battery.js";
 
 const r = Router();
@@ -22,6 +25,22 @@ r.post(
   authorize("battery", "create", { policy: false }),
   validate(createBatterySchema),
   createBattery
+);
+
+r.post(
+  "/import/validate",
+  verifyToken,
+  authorize("battery", "create", { policy: false }),
+  validate(batteryImportBodySchema),
+  validateBatteryImport
+);
+
+r.post(
+  "/import",
+  verifyToken,
+  authorize("battery", "create", { policy: false }),
+  validate(batteryImportBodySchema),
+  importBatteries
 );
 
 r.get(
