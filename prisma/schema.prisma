@@ -521,7 +521,7 @@ model Vehicle {
   color              String?
 
   batteryType      BatteryType 
-  batteryCapacity  Int?
+  batteryCapacity  String?
   nominalRange     Int?
   chargingOptions  String? // slow | fast
   chargerProvided  Boolean?
